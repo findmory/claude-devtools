@@ -383,6 +383,20 @@ describe('sessionSlice', () => {
       expect(state.selectedSessionId).toBeNull();
     });
 
+    it('drops the deleted session’s agent state, including its prompt queue', async () => {
+      // Running, so queueing does not try to send right away.
+      for (const id of ['session-1', 'session-2']) {
+        store.getState().agentHandleStatus({ sessionId: id, state: 'running' });
+      }
+      store.getState().agentQueuePrompt('session-1', '/cwd', { text: 'later', images: [] });
+      store.getState().agentQueuePrompt('session-2', '/cwd', { text: 'keep', images: [] });
+
+      await store.getState().deleteSession('session-1');
+
+      expect(store.getState().agentSessions['session-1']).toBeUndefined();
+      expect(store.getState().agentSessions['session-2']?.queuedPrompts).toHaveLength(1);
+    });
+
     it('leaves state untouched when the delete fails', async () => {
       mockAPI.deleteSession.mockResolvedValue({ success: false, error: 'nope' });
 
