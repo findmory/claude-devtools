@@ -477,6 +477,50 @@ export interface AgentMcpServer {
   toolCount: number;
 }
 
+// -----------------------------------------------------------------------------
+// Plugin panes: panels Claude Code plugins open (e.g. /git), drawn by the app as
+// a remote surface. The CLI sends element trees; the app sends clicks and input.
+// -----------------------------------------------------------------------------
+
+/** Names the plugin closure behind a Button, Input or Select */
+export interface PluginUiPress {
+  plugin: string;
+  handle: number;
+}
+
+/** One element of a plugin's tree (Box, Text, Button, Svg, ...). Strings are text. */
+export interface PluginUiNode {
+  type: string;
+  props?: Record<string, unknown>;
+  children?: (PluginUiNode | string)[];
+  press?: PluginUiPress;
+}
+
+export interface PluginPane {
+  id: string;
+  title: string;
+  plugin: string;
+}
+
+/** The panes a session's plugins have open, and which one is shown */
+export interface PluginPanesState {
+  sessionId: string;
+  panes: PluginPane[];
+  shownId: string | null;
+}
+
+/** A person's action on an element of a pane */
+export type PluginUiAction =
+  | { type: 'press'; press: PluginUiPress; key?: string }
+  | {
+      type: 'input';
+      press: PluginUiPress;
+      key?: string;
+      kind: 'change' | 'submit';
+      value: string;
+    }
+  | { type: 'select'; press: PluginUiPress; key?: string; value: string };
+
 export interface AgentAPI {
   sendPrompt: (sessionId: string, cwd: string, input: AgentPromptInput) => Promise<void>;
   /** Slash commands available in this session's working directory */
@@ -508,7 +552,24 @@ export interface AgentAPI {
   getState: (
     sessionId: string,
     cwd?: string
-  ) => Promise<{ status: AgentSessionStatus; permissions: AgentPermissionRequest[] }>;
+  ) => Promise<{
+    status: AgentSessionStatus;
+    permissions: AgentPermissionRequest[];
+    pluginPanes: PluginPanesState;
+  }>;
+  /** The element tree of a plugin pane, or null when it cannot be drawn */
+  renderPluginPane: (
+    sessionId: string,
+    paneId: string,
+    columns: number
+  ) => Promise<PluginUiNode | null>;
+  /** Send a click, typing or a pick to the plugin that drew the element */
+  pluginAction: (sessionId: string, paneId: string, action: PluginUiAction) => Promise<void>;
+  showPluginPane: (sessionId: string, paneId: string) => Promise<void>;
+  closePluginPane: (sessionId: string, paneId: string) => Promise<void>;
+  onPluginPanes: (callback: (state: PluginPanesState) => void) => () => void;
+  /** A plugin redrew: refetch the session's pane trees */
+  onPluginInvalidate: (callback: (data: { sessionId: string }) => void) => () => void;
   onStatus: (callback: (status: AgentSessionStatus) => void) => () => void;
   onPermission: (callback: (request: AgentPermissionRequest) => void) => () => void;
   onPermissionResolved: (

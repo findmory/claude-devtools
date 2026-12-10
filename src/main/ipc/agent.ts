@@ -20,6 +20,7 @@ import type {
   AgentPermissionDecision,
   AgentPermissionMode,
   AgentPromptInput,
+  PluginUiAction,
 } from '@shared/types/api';
 
 const logger = createLogger('IPC:agent');
@@ -44,6 +45,12 @@ const AGENT_STATUS = 'agent:status';
 const AGENT_PERMISSION = 'agent:permission';
 const AGENT_PERMISSION_RESOLVED = 'agent:permissionResolved';
 const AGENT_FOCUS_SESSION = 'agent:focusSession';
+const AGENT_RENDER_PLUGIN_PANE = 'agent:renderPluginPane';
+const AGENT_PLUGIN_ACTION = 'agent:pluginAction';
+const AGENT_SHOW_PLUGIN_PANE = 'agent:showPluginPane';
+const AGENT_CLOSE_PLUGIN_PANE = 'agent:closePluginPane';
+const AGENT_PLUGIN_PANES = 'agent:pluginPanes';
+const AGENT_PLUGIN_INVALIDATE = 'agent:pluginInvalidate';
 
 const registry = new SessionRegistry();
 const manager = new AgentSessionManager({
@@ -73,6 +80,8 @@ function broadcast(channel: string, payload: unknown): void {
 manager.on('status', (status) => broadcast(AGENT_STATUS, status));
 manager.on('permission', (request) => broadcast(AGENT_PERMISSION, request));
 manager.on('permissionResolved', (data) => broadcast(AGENT_PERMISSION_RESOLVED, data));
+manager.on('pluginPanes', (state) => broadcast(AGENT_PLUGIN_PANES, state));
+manager.on('pluginInvalidate', (data) => broadcast(AGENT_PLUGIN_INVALIDATE, data));
 
 type IpcResult<T = void> = { success: true; data?: T } | { success: false; error: string };
 
@@ -114,6 +123,35 @@ export function isPermissionDecision(value: unknown): value is AgentPermissionDe
     default:
       return false;
   }
+}
+
+const MAX_PLUGIN_VALUE = 16_384;
+
+function isPluginPress(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null) return false;
+  const p = value as Record<string, unknown>;
+  return isString(p.plugin, 200) && Number.isInteger(p.handle);
+}
+
+/** Shape check for a pane action; the CLI checks the handle against what it drew. */
+export function isPluginUiAction(value: unknown): value is PluginUiAction {
+  if (typeof value !== 'object' || value === null) return false;
+  const a = value as Record<string, unknown>;
+  if (!isPluginPress(a.press) || (a.key !== undefined && !isString(a.key, 500))) return false;
+  switch (a.type) {
+    case 'press':
+      return true;
+    case 'input':
+      return (a.kind === 'change' || a.kind === 'submit') && isString(a.value, MAX_PLUGIN_VALUE);
+    case 'select':
+      return isString(a.value, MAX_PLUGIN_VALUE);
+    default:
+      return false;
+  }
+}
+
+function isColumns(value: unknown): value is number {
+  return Number.isInteger(value) && (value as number) >= 10 && (value as number) <= 500;
 }
 
 const MODES = new Set(['default', 'acceptEdits', 'plan', 'auto', 'dontAsk', 'bypassPermissions']);
@@ -231,8 +269,39 @@ export function registerAgentHandlers(ipcMain: IpcMain): void {
       data: {
         status: manager.getStatus(sessionId),
         permissions: manager.getPendingPermissions(sessionId),
+        pluginPanes: manager.getPluginPanes(sessionId),
       },
     };
+  });
+
+  ipcMain.handle(
+    AGENT_RENDER_PLUGIN_PANE,
+    (_e, sessionId: unknown, paneId: unknown, columns: unknown) => {
+      if (!isString(sessionId) || !isString(paneId, 64) || !isColumns(columns)) return INVALID;
+      return guarded('renderPluginPane', () =>
+        manager.renderPluginPane(sessionId, paneId, columns)
+      );
+    }
+  );
+
+  ipcMain.handle(
+    AGENT_PLUGIN_ACTION,
+    (_e, sessionId: unknown, paneId: unknown, action: unknown) => {
+      if (!isString(sessionId) || !isString(paneId, 64) || !isPluginUiAction(action)) {
+        return INVALID;
+      }
+      return guarded('pluginAction', () => manager.pluginAction(sessionId, paneId, action));
+    }
+  );
+
+  ipcMain.handle(AGENT_SHOW_PLUGIN_PANE, (_e, sessionId: unknown, paneId: unknown) => {
+    if (!isString(sessionId) || !isString(paneId, 64)) return INVALID;
+    return guarded('showPluginPane', () => manager.showPluginPane(sessionId, paneId));
+  });
+
+  ipcMain.handle(AGENT_CLOSE_PLUGIN_PANE, (_e, sessionId: unknown, paneId: unknown) => {
+    if (!isString(sessionId) || !isString(paneId, 64)) return INVALID;
+    return guarded('closePluginPane', () => manager.closePluginPane(sessionId, paneId));
   });
 
   ipcMain.handle(AGENT_GET_COMMANDS, async (_e, sessionId: unknown, cwd: unknown) => {
@@ -329,6 +398,10 @@ export function removeAgentHandlers(ipcMain: IpcMain): void {
   ipcMain.removeHandler(AGENT_TOGGLE_MCP_SERVER);
   ipcMain.removeHandler(AGENT_RECONNECT_MCP_SERVER);
   ipcMain.removeHandler(AGENT_NOTIFY);
+  ipcMain.removeHandler(AGENT_RENDER_PLUGIN_PANE);
+  ipcMain.removeHandler(AGENT_PLUGIN_ACTION);
+  ipcMain.removeHandler(AGENT_SHOW_PLUGIN_PANE);
+  ipcMain.removeHandler(AGENT_CLOSE_PLUGIN_PANE);
   manager.closeAll();
   registry.stop();
 }

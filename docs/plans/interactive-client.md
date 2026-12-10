@@ -102,6 +102,25 @@ Whatever sends you back to the terminal becomes the next item.
   server list, the tab's context panel, and the command palette. With arguments they are sent as
   text.
 
+### Plugin panes
+
+- Panels that plugins open (for example `/git` from the source-control plugin) show in a pane on
+  the right of the session tab, beside the chat and the composer. Several open panes show as tabs.
+- The app attaches each session process it runs as a remote `desktop` surface and draws the
+  element trees the CLI sends. Clicks, typing and picks go back to the plugin. All of it lives in
+  `src/main/services/agent/pluginSurface.ts`.
+- Verified 12-10-2026 against Claude Code 2.1.341 (Agent SDK 0.3.337):
+  - The requests (`ui_attach`, `ui_render`, `ui_press`, `ui_input`, `ui_select`, `ui_pane_show`,
+    `ui_close`) are internal to Claude Code and not in the SDK types. The app sends them through
+    the query's own `request()` method.
+  - `ui_attach` must send `viewport.isFullscreen: true`. Without it `/git` answers "no attached
+    surface places panes".
+  - The CLI pushes `system` messages `ui_panes` (open panes) and `ui_invalidate` (redraw).
+  - `/git` opened its pane, a press on History redrew it, and `ui_close` removed it.
+- If attaching fails, sessions work as before and no pane shows.
+- Not built yet: the band plugins draw above the prompt (`AbovePrompt`), scrolling reports
+  (`ui_scroll`), and plugin surface modules (`Client`).
+
 ### New sessions
 
 - "New session" button on each project in the sidebar, plus Cmd+N for the current project.
@@ -178,5 +197,9 @@ Verified 12-09-2026 with throwaway sessions:
   unpacked into `node_modules/electron` by hand, so a fresh `pnpm install` may break `pnpm dev`.
 - Detecting "running in another process" relies on the app's existing ongoing-session detection.
   It must tell the app's own processes apart from external ones.
+- Plugin panes use internal Claude Code requests. A Claude Code update may change them; the
+  attach then fails quietly and no pane shows.
+- A plugin pane lives only while the app's process for the session runs. The idle stop and
+  closing the tab close it.
 - Restarting the dev app ends any session the app is running. Those sessions resume from the app
   or the terminal with full context.

@@ -71,6 +71,9 @@ const EMPTY_STATE: Omit<AgentSessionState, 'status'> = {
   pendingPrompts: [],
   attention: null,
   sendError: null,
+  pluginPanes: [],
+  shownPluginPaneId: null,
+  pluginRevision: 0,
 };
 
 function isEditableTarget(target: EventTarget | null): boolean {

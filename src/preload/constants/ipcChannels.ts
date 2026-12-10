@@ -273,3 +273,21 @@ export const AGENT_PERMISSION = 'agent:permission';
 
 /** Permission request resolved/cancelled event (main → renderer) */
 export const AGENT_PERMISSION_RESOLVED = 'agent:permissionResolved';
+
+/** Element tree of a plugin pane (e.g. /git) */
+export const AGENT_RENDER_PLUGIN_PANE = 'agent:renderPluginPane';
+
+/** Click, typing or pick on a plugin pane element */
+export const AGENT_PLUGIN_ACTION = 'agent:pluginAction';
+
+/** Switch the shown plugin pane */
+export const AGENT_SHOW_PLUGIN_PANE = 'agent:showPluginPane';
+
+/** Close a plugin pane */
+export const AGENT_CLOSE_PLUGIN_PANE = 'agent:closePluginPane';
+
+/** Event: a session's plugin pane roster changed */
+export const AGENT_PLUGIN_PANES = 'agent:pluginPanes';
+
+/** Event: a plugin redrew; refetch pane trees */
+export const AGENT_PLUGIN_INVALIDATE = 'agent:pluginInvalidate';

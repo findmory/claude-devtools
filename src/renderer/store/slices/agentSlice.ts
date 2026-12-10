@@ -6,6 +6,8 @@
  *  - pending permission requests
  *  - prompts sent but not yet visible in the session JSONL (pending bubbles)
  *  - attention flags for tab badges (needs approval / finished while unseen)
+ *  - plugin panes the session's plugins have open (e.g. /git), and a revision
+ *    bumped whenever a plugin redraws so open panes refetch their trees
  *
  * Main-process events are wired up once in `initializeAgentListeners()` (store/index.ts).
  */
@@ -19,6 +21,8 @@ import type {
   AgentPermissionRequest,
   AgentPromptInput,
   AgentSessionStatus,
+  PluginPane,
+  PluginPanesState,
 } from '@shared/types/api';
 import type { StateCreator } from 'zustand';
 
@@ -40,6 +44,10 @@ export interface AgentSessionState {
   attention: AgentAttention;
   /** Error from the last send attempt (cleared on the next send) */
   sendError: string | null;
+  pluginPanes: PluginPane[];
+  shownPluginPaneId: string | null;
+  /** Bumped when a plugin redraws; panes refetch their tree when it changes */
+  pluginRevision: number;
 }
 
 export interface AgentSlice {
@@ -73,6 +81,8 @@ export interface AgentSlice {
   agentHandlePermission: (request: AgentPermissionRequest) => void;
   agentHandlePermissionResolved: (sessionId: string, requestId: string) => void;
   agentSetAttention: (sessionId: string, attention: AgentAttention) => void;
+  agentHandlePluginPanes: (state: PluginPanesState) => void;
+  agentHandlePluginInvalidate: (sessionId: string) => void;
 }
 
 /** Allowance for clock and write timing between sending a prompt and the JSONL timestamp. */
@@ -105,7 +115,16 @@ function emptySession(sessionId: string): AgentSessionState {
     pendingPrompts: [],
     attention: null,
     sendError: null,
+    pluginPanes: [],
+    shownPluginPaneId: null,
+    pluginRevision: 0,
   };
+}
+
+/** The pane to show: the CLI's pick, else the first open one. */
+export function pickShownPane(state: PluginPanesState): string | null {
+  if (state.shownId && state.panes.some((p) => p.id === state.shownId)) return state.shownId;
+  return state.panes[0]?.id ?? null;
 }
 
 let pendingCounter = 0;
@@ -131,8 +150,14 @@ export const createAgentSlice: StateCreator<AppState, [], [], AgentSlice> = (set
       const agent = api.agent;
       if (!agent) return;
       try {
-        const { status, permissions } = await agent.getState(sessionId, cwd);
-        update(sessionId, (s) => ({ ...s, status, permissions }));
+        const { status, permissions, pluginPanes } = await agent.getState(sessionId, cwd);
+        update(sessionId, (s) => ({
+          ...s,
+          status,
+          permissions,
+          pluginPanes: pluginPanes.panes,
+          shownPluginPaneId: pickShownPane(pluginPanes),
+        }));
       } catch {
         // Main process unavailable; keep defaults.
       }
@@ -278,6 +303,19 @@ export const createAgentSlice: StateCreator<AppState, [], [], AgentSlice> = (set
 
     agentSetAttention: (sessionId, attention) => {
       update(sessionId, (s) => ({ ...s, attention }));
+    },
+
+    agentHandlePluginPanes: (paneState) => {
+      update(paneState.sessionId, (s) => ({
+        ...s,
+        pluginPanes: paneState.panes,
+        shownPluginPaneId: pickShownPane(paneState),
+        pluginRevision: s.pluginRevision + 1,
+      }));
+    },
+
+    agentHandlePluginInvalidate: (sessionId) => {
+      update(sessionId, (s) => ({ ...s, pluginRevision: s.pluginRevision + 1 }));
     },
   };
 };

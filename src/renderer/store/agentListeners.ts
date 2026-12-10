@@ -2,7 +2,7 @@
  * Wires main-process agent events into the store, and keeps the main process
  * in step with the open tabs.
  *
- * - Status, permission and resolution events update the agent slice.
+ * - Status, permission, resolution and plugin pane events update the agent slice.
  * - When a session finishes or needs approval while its tab isn't visible,
  *   the tab gets a badge and a native notification is shown.
  * - When the last tab for a session closes, its CLI process is stopped.
@@ -98,6 +98,18 @@ export function initializeAgentListeners(): () => void {
   cleanups.push(
     agent.onPermissionResolved(({ sessionId, requestId }) => {
       useStore.getState().agentHandlePermissionResolved(sessionId, requestId);
+    })
+  );
+
+  cleanups.push(
+    agent.onPluginPanes((paneState) => {
+      useStore.getState().agentHandlePluginPanes(paneState);
+    })
+  );
+
+  cleanups.push(
+    agent.onPluginInvalidate(({ sessionId }) => {
+      useStore.getState().agentHandlePluginInvalidate(sessionId);
     })
   );
 

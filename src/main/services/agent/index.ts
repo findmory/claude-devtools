@@ -8,5 +8,6 @@ export * from './commandCatalog';
 export * from './fileSearch';
 export * from './openInTerminal';
 export * from './permissionRequests';
+export * from './pluginSurface';
 export * from './SessionRegistry';
 export * from './settingsDefaults';

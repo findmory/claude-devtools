@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { reconcilePendingPrompts } from '../../../src/renderer/store/slices/agentSlice';
+import {
+  pickShownPane,
+  reconcilePendingPrompts,
+} from '../../../src/renderer/store/slices/agentSlice';
 
 import { createTestStore } from './storeTestUtils';
 
@@ -100,5 +103,38 @@ describe('agentSlice', () => {
     await store.getState().agentSendPrompt(SESSION, '/cwd', { text: 'hello' });
     store.getState().agentHandleStatus({ sessionId: SESSION, state: 'error', error: 'boom' });
     expect(store.getState().agentSessions[SESSION]?.pendingPrompts).toEqual([]);
+  });
+});
+
+describe('plugin panes', () => {
+  const git = { id: 'source-control', title: 'Source Control', plugin: 'source-control' };
+  const other = { id: 'notes', title: 'Notes', plugin: 'notes' };
+
+  it('shows the CLI’s pick, else the first open pane', () => {
+    expect(pickShownPane({ sessionId: SESSION, panes: [git, other], shownId: 'notes' })).toBe(
+      'notes'
+    );
+    expect(pickShownPane({ sessionId: SESSION, panes: [git, other], shownId: 'gone' })).toBe(
+      git.id
+    );
+    expect(pickShownPane({ sessionId: SESSION, panes: [], shownId: null })).toBeNull();
+  });
+
+  it('stores the roster and bumps the revision on each roster and redraw', () => {
+    const store = createTestStore();
+    store.getState().agentHandlePluginPanes({ sessionId: SESSION, panes: [git], shownId: null });
+    let session = store.getState().agentSessions[SESSION]!;
+    expect(session.pluginPanes).toEqual([git]);
+    expect(session.shownPluginPaneId).toBe(git.id);
+    expect(session.pluginRevision).toBe(1);
+
+    store.getState().agentHandlePluginInvalidate(SESSION);
+    session = store.getState().agentSessions[SESSION]!;
+    expect(session.pluginRevision).toBe(2);
+
+    store.getState().agentHandlePluginPanes({ sessionId: SESSION, panes: [], shownId: null });
+    session = store.getState().agentSessions[SESSION]!;
+    expect(session.pluginPanes).toEqual([]);
+    expect(session.shownPluginPaneId).toBeNull();
   });
 });

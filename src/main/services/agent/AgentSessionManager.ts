@@ -15,6 +15,8 @@
  *   through `canUseTool` (see permissionRequests.ts).
  * - Tracks the permission mode and model the CLI reports. A mode or model the
  *   user picks while no process runs is applied when the next one starts.
+ * - Attaches each process as a plugin surface so plugin panes (e.g. /git) can
+ *   be drawn in the app (see pluginSurface.ts).
  */
 
 import { createLogger } from '@shared/utils/logger';
@@ -24,6 +26,19 @@ import { statSync } from 'fs';
 
 import { toAgentCommands } from './commandCatalog';
 import { buildPermissionRequest, toPermissionResult } from './permissionRequests';
+import {
+  actionRequest,
+  attachSurface,
+  closePane,
+  getSurfaceRequester,
+  PANE_ID_RE,
+  type PaneRoster,
+  readPaneRoster,
+  readSurfacePush,
+  renderPane,
+  showPane,
+  type SurfaceRequester,
+} from './pluginSurface';
 import { readSettingsDefaults, type SettingsDefaults } from './settingsDefaults';
 
 import type * as AgentSdkModule from '@anthropic-ai/claude-agent-sdk';
@@ -44,6 +59,9 @@ import type {
   AgentPermissionRequest,
   AgentPromptInput,
   AgentSessionStatus,
+  PluginPanesState,
+  PluginUiAction,
+  PluginUiNode,
 } from '@shared/types/api';
 
 const logger = createLogger('Service:AgentSessionManager');
@@ -51,6 +69,9 @@ const logger = createLogger('Service:AgentSessionManager');
 const SESSION_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const PROBE_CACHE_TTL_MS = 5 * 60 * 1000;
+
+/** How long a first prompt waits for the surface attach (so /git finds it) */
+const SURFACE_ATTACH_TIMEOUT_MS = 5000;
 
 const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 /** The API accepts images up to 5 MB (base64-encoded size). */
@@ -208,6 +229,11 @@ interface Runner {
   idleTimer: NodeJS.Timeout | null;
   permissionMode?: AgentPermissionMode;
   model?: string;
+  /** Control-request sender for plugin panes; null when attaching is not possible */
+  surface: SurfaceRequester | null;
+  /** Settles once the surface attach finished or gave up */
+  surfaceReady: Promise<void>;
+  panes: PaneRoster;
 }
 
 /** What the user picked for a session; applied when its next process starts. */
@@ -231,6 +257,8 @@ export interface AgentSessionManagerEvents {
   status: [AgentSessionStatus];
   permission: [AgentPermissionRequest];
   permissionResolved: [{ sessionId: string; requestId: string }];
+  pluginPanes: [PluginPanesState];
+  pluginInvalidate: [{ sessionId: string }];
 }
 
 export class AgentSessionManager extends EventEmitter<AgentSessionManagerEvents> {
@@ -305,6 +333,8 @@ export class AgentSessionManager extends EventEmitter<AgentSessionManagerEvents>
     if (!SESSION_ID_RE.test(sessionId)) throw new Error('Invalid session ID');
     const content = buildUserContent(input);
     const runner = await this.ensureRunner(sessionId, cwd);
+    // A plugin command such as /git needs the surface attached before it runs.
+    await runner.surfaceReady;
     patch(runner, { authError: false });
     runner.input.push({
       type: 'user',
@@ -396,6 +426,43 @@ export class AgentSessionManager extends EventEmitter<AgentSessionManagerEvents>
     await runner.query.reconnectMcpServer(name);
   }
 
+  /** The plugin panes open in the session's process (none when it is not running). */
+  getPluginPanes(sessionId: string): PluginPanesState {
+    const runner = this.runners.get(sessionId);
+    return {
+      sessionId,
+      panes: runner?.panes.panes ?? [],
+      shownId: runner?.panes.shownId ?? null,
+    };
+  }
+
+  async renderPluginPane(
+    sessionId: string,
+    paneId: string,
+    columns: number
+  ): Promise<PluginUiNode | null> {
+    const surface = this.paneSurface(sessionId, paneId);
+    if (!surface) return null;
+    return renderPane(surface, paneId, columns);
+  }
+
+  async pluginAction(sessionId: string, paneId: string, action: PluginUiAction): Promise<void> {
+    const surface = this.paneSurface(sessionId, paneId);
+    if (!surface) throw new Error('This pane is no longer open');
+    this.touch(sessionId);
+    await surface(actionRequest(paneId, action));
+  }
+
+  async showPluginPane(sessionId: string, paneId: string): Promise<void> {
+    const surface = this.paneSurface(sessionId, paneId);
+    if (surface) await showPane(surface, paneId);
+  }
+
+  async closePluginPane(sessionId: string, paneId: string): Promise<void> {
+    const surface = this.paneSurface(sessionId, paneId);
+    if (surface) await closePane(surface, paneId);
+  }
+
   async interrupt(sessionId: string): Promise<void> {
     const runner = this.runners.get(sessionId);
     if (!runner) return;
@@ -437,6 +504,7 @@ export class AgentSessionManager extends EventEmitter<AgentSessionManagerEvents>
     }
     logger.info(`Closed agent runner for ${sessionId}`);
     this.emit('status', this.getStatus(sessionId));
+    this.emitPanes(sessionId);
   }
 
   closeAll(): void {
@@ -446,6 +514,57 @@ export class AgentSessionManager extends EventEmitter<AgentSessionManagerEvents>
   /** Re-emit status for sessions whose "running elsewhere" state may have changed. */
   notifyRunningElsewhereChanged(sessionIds: Iterable<string>): void {
     for (const sessionId of sessionIds) this.emit('status', this.getStatus(sessionId));
+  }
+
+  /** The surface of a running session whose roster holds the pane. */
+  private paneSurface(sessionId: string, paneId: string): SurfaceRequester | null {
+    if (!PANE_ID_RE.test(paneId)) return null;
+    const runner = this.runners.get(sessionId);
+    if (!runner?.surface || !runner.panes.panes.some((p) => p.id === paneId)) return null;
+    return runner.surface;
+  }
+
+  /** Using a pane counts as activity: restart the idle countdown. */
+  private touch(sessionId: string): void {
+    const runner = this.runners.get(sessionId);
+    if (runner?.state === 'idle') this.armIdleTimer(runner);
+  }
+
+  private emitPanes(sessionId: string): void {
+    this.emit('pluginPanes', this.getPluginPanes(sessionId));
+  }
+
+  /** Join the session as a plugin surface; best-effort and bounded in time. */
+  private async attachRunnerSurface(runner: Runner): Promise<void> {
+    const surface = runner.surface;
+    if (!surface) return;
+    let timer: NodeJS.Timeout | undefined;
+    const timeout = new Promise<'timeout'>((resolve) => {
+      timer = setTimeout(() => resolve('timeout'), SURFACE_ATTACH_TIMEOUT_MS);
+      timer.unref?.();
+    });
+    try {
+      const attach = (async () => {
+        await runner.query.initializationResult();
+        await attachSurface(surface);
+        return readPaneRoster(surface);
+      })();
+      const result = await Promise.race([attach, timeout]);
+      if (result === 'timeout') {
+        logger.warn(`Plugin surface attach timed out for ${runner.sessionId}`);
+        // A late attach still works; its roster arrives as a ui_panes push.
+        attach.catch(() => undefined);
+        return;
+      }
+      if (this.runners.get(runner.sessionId) !== runner) return;
+      patch(runner, { panes: result });
+      if (result.panes.length > 0) this.emitPanes(runner.sessionId);
+    } catch (error) {
+      logger.warn(`Plugin panes unavailable for ${runner.sessionId}: ${errorText(error)}`);
+      patch(runner, { surface: null });
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   private safeDefaults(cwd: string): SettingsDefaults {
@@ -587,10 +706,14 @@ export class AgentSessionManager extends EventEmitter<AgentSessionManagerEvents>
       idleTimer: null,
       permissionMode: prefs?.mode,
       model: prefs?.model ?? undefined,
+      surface: getSurfaceRequester(q),
+      surfaceReady: Promise.resolve(),
+      panes: { panes: [], shownId: null },
     };
     this.runners.set(sessionId, runner);
     this.armIdleTimer(runner);
     void this.consume(runner);
+    patch(runner, { surfaceReady: this.attachRunnerSurface(runner) });
     logger.info(
       `Started agent runner for ${sessionId} in ${cwd} (${executable ?? 'bundled Claude Code'})`
     );
@@ -599,6 +722,18 @@ export class AgentSessionManager extends EventEmitter<AgentSessionManagerEvents>
 
   /** React to SDK messages; the chat view itself renders from the JSONL file. */
   private handleMessage(runner: Runner, msg: SDKMessage): void {
+    const push = readSurfacePush(msg);
+    if (push?.kind === 'panes') {
+      patch(runner, { panes: push.roster });
+      this.emitPanes(runner.sessionId);
+      return;
+    }
+    if (push?.kind === 'invalidate') {
+      if (push.panes && runner.panes.panes.length > 0) {
+        this.emit('pluginInvalidate', { sessionId: runner.sessionId });
+      }
+      return;
+    }
     if (msg.type === 'system' && msg.subtype === 'init') {
       patch(runner, { permissionMode: msg.permissionMode, model: msg.model });
       this.updatePrefs(runner.sessionId, { mode: msg.permissionMode });
@@ -656,6 +791,7 @@ export class AgentSessionManager extends EventEmitter<AgentSessionManagerEvents>
           'status',
           runner.state === 'error' ? { ...status, state: 'error', error: runner.error } : status
         );
+        this.emitPanes(runner.sessionId);
       }
     }
   }

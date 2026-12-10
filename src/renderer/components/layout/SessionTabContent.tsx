@@ -12,6 +12,7 @@ import { sanitizeDisplayContent } from '@shared/utils/contentSanitizer';
 import { AlertCircle, RefreshCw } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 
+import { PluginPane } from '../chat/PluginPane';
 import { PromptComposer } from '../chat/PromptComposer';
 
 import { MiddlePanel } from './MiddlePanel';
@@ -107,7 +108,8 @@ const SessionTabBody = ({
 };
 
 /**
- * Session tab with a prompt composer docked at the bottom.
+ * Session tab with a prompt composer docked at the bottom, and plugin panes
+ * (e.g. /git) docked on the right beside both.
  * The composer sits outside the loading/error branches so typed text and run
  * state survive session refreshes. `data-session-tab-root` scopes the
  * `--composer-overlay` CSS variable the composer publishes for the chat.
@@ -145,19 +147,22 @@ export const SessionTabContent = ({
   const canPrompt = isElectronMode() && activeContextId === 'local' && !!tab.sessionId && !!cwd;
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col overflow-hidden" data-session-tab-root>
-      <div className="flex min-h-0 flex-1 flex-col">
-        <SessionTabBody tab={tab} isActive={isActive} />
+    <div className="flex min-w-0 flex-1 overflow-hidden">
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden" data-session-tab-root>
+        <div className="flex min-h-0 flex-1 flex-col">
+          <SessionTabBody tab={tab} isActive={isActive} />
+        </div>
+        {canPrompt && tab.sessionId && cwd && (
+          <PromptComposer
+            tabId={tab.id}
+            sessionId={tab.sessionId}
+            cwd={cwd}
+            history={history}
+            isActive={isActive}
+          />
+        )}
       </div>
-      {canPrompt && tab.sessionId && cwd && (
-        <PromptComposer
-          tabId={tab.id}
-          sessionId={tab.sessionId}
-          cwd={cwd}
-          history={history}
-          isActive={isActive}
-        />
-      )}
+      {canPrompt && tab.sessionId && <PluginPane sessionId={tab.sessionId} />}
     </div>
   );
 };

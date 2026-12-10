@@ -32,9 +32,18 @@ function createFakeSdk() {
     modeSets: string[];
     modelSets: (string | undefined)[];
     mcpToggles: [string, boolean][];
+    requests: Record<string, unknown>[];
   }[] = [];
   /** What setPermissionMode reports back (the CLI may pick a different mode) */
-  const control = { modeReply: null as string | null };
+  const control = {
+    modeReply: null as string | null,
+    /** Give queries the internal control-request method plugin panes use */
+    surface: false,
+    /** Pane roster the CLI reports right after the attach */
+    roster: { panes: [] as unknown[], shown_id: null as string | null },
+    /** Make ui_attach fail */
+    attachError: null as Error | null,
+  };
 
   const query = vi.fn(
     ({
@@ -68,8 +77,27 @@ function createFakeSdk() {
         modeSets: [] as string[],
         modelSets: [] as (string | undefined)[],
         mcpToggles: [] as [string, boolean][],
+        requests: [] as Record<string, unknown>[],
       };
       calls.push(call);
+
+      const request = vi.fn((body: Record<string, unknown>) => {
+        call.requests.push(body);
+        switch (body.subtype) {
+          case 'ui_attach':
+            return control.attachError
+              ? Promise.reject(control.attachError)
+              : Promise.resolve({ response: { surfaces: ['desktop'] } });
+          case 'ui_panes':
+            return Promise.resolve({ response: control.roster });
+          case 'ui_render':
+            return Promise.resolve({
+              response: { tree: { type: 'Text', children: [`pane ${String(body.instance_id)}`] } },
+            });
+          default:
+            return Promise.resolve({ response: { handled: true } });
+        }
+      });
 
       void (async () => {
         for await (const m of prompt) call.prompts.push(m.message.content);
@@ -127,6 +155,8 @@ function createFakeSdk() {
           return Promise.resolve();
         }),
         reconnectMcpServer: vi.fn(() => Promise.resolve()),
+        initializationResult: vi.fn(() => Promise.resolve({})),
+        ...(control.surface ? { request } : {}),
         close: vi.fn(() => {
           call.closed = true;
           call.end();
@@ -553,6 +583,131 @@ describe('AgentSessionManager', () => {
     expect(statuses.at(-1)).toMatchObject({ state: 'error', error: SIGN_IN_MESSAGE });
     // The failure is logged; clear it so the console check passes.
     vi.mocked(console.error).mockClear();
+  });
+});
+
+describe('AgentSessionManager plugin panes', () => {
+  let fake: ReturnType<typeof createFakeSdk>;
+  let manager: AgentSessionManager;
+  const pane = { id: 'source-control', title: 'Source Control', plugin: 'source-control' };
+
+  beforeEach(() => {
+    fake = createFakeSdk();
+    fake.control.surface = true;
+    manager = new AgentSessionManager({
+      loadSdk: () => Promise.resolve(fake.sdk),
+      resolveExecutable: () => Promise.resolve('/usr/local/bin/claude'),
+      isDirectory: () => true,
+      idleTimeoutMs: 60_000,
+      readDefaults: () => ({}),
+    });
+  });
+
+  afterEach(() => manager.closeAll());
+
+  it('attaches as a pane-docking surface before the first prompt is sent', async () => {
+    await manager.sendPrompt(SESSION, CWD, { text: '/git' });
+    await flush();
+    const call = fake.calls[0];
+    expect(call.requests[0]).toMatchObject({
+      subtype: 'ui_attach',
+      surface: 'desktop',
+      viewport: { isFullscreen: true },
+    });
+    expect(call.prompts).toEqual(['/git']);
+  });
+
+  it('tracks the roster the CLI pushes and redraw notices', async () => {
+    const rosters: unknown[] = [];
+    const redraws: unknown[] = [];
+    manager.on('pluginPanes', (s) => rosters.push(s));
+    manager.on('pluginInvalidate', (d) => redraws.push(d));
+    await manager.sendPrompt(SESSION, CWD, { text: '/git' });
+    const call = fake.calls[0];
+
+    call.push({ type: 'system', subtype: 'ui_panes', panes: [pane], shown_id: pane.id });
+    call.push({
+      type: 'system',
+      subtype: 'ui_invalidate',
+      instances: [{ surface: 'desktop', component: 'Pane', instance_id: pane.id }],
+    });
+    await flush();
+
+    expect(rosters).toEqual([{ sessionId: SESSION, panes: [pane], shownId: pane.id }]);
+    expect(redraws).toEqual([{ sessionId: SESSION }]);
+    expect(manager.getPluginPanes(SESSION).panes).toEqual([pane]);
+  });
+
+  it('picks up panes already open when it attaches', async () => {
+    fake.control.roster = { panes: [pane], shown_id: pane.id };
+    await manager.sendPrompt(SESSION, CWD, { text: 'hi' });
+    expect(manager.getPluginPanes(SESSION)).toEqual({
+      sessionId: SESSION,
+      panes: [pane],
+      shownId: pane.id,
+    });
+  });
+
+  it('renders panes and forwards actions only for open panes', async () => {
+    fake.control.roster = { panes: [pane], shown_id: pane.id };
+    await manager.sendPrompt(SESSION, CWD, { text: 'hi' });
+
+    await expect(manager.renderPluginPane(SESSION, pane.id, 50)).resolves.toEqual({
+      type: 'Text',
+      children: ['pane source-control'],
+    });
+    await expect(manager.renderPluginPane(SESSION, 'other', 50)).resolves.toBeNull();
+
+    await manager.pluginAction(SESSION, pane.id, {
+      type: 'press',
+      press: { plugin: 'source-control', handle: 3 },
+      key: 'tool:fetch',
+    });
+    expect(fake.calls[0].requests.at(-1)).toMatchObject({
+      subtype: 'ui_press',
+      handle: 3,
+      key: 'tool:fetch',
+    });
+    await expect(
+      manager.pluginAction(SESSION, 'other', {
+        type: 'press',
+        press: { plugin: 'x', handle: 1 },
+      })
+    ).rejects.toThrow(/no longer open/);
+
+    await manager.closePluginPane(SESSION, pane.id);
+    expect(fake.calls[0].requests.at(-1)).toEqual({ subtype: 'ui_close', id: pane.id });
+  });
+
+  it('clears panes when the process stops', async () => {
+    fake.control.roster = { panes: [pane], shown_id: pane.id };
+    const rosters: { panes: unknown[] }[] = [];
+    manager.on('pluginPanes', (s) => rosters.push(s));
+    await manager.sendPrompt(SESSION, CWD, { text: 'hi' });
+    manager.closeSession(SESSION);
+    expect(rosters.at(-1)?.panes).toEqual([]);
+    expect(manager.getPluginPanes(SESSION).panes).toEqual([]);
+  });
+
+  it('keeps working without panes when the attach fails', async () => {
+    fake.control.attachError = new Error('unknown subtype');
+    await manager.sendPrompt(SESSION, CWD, { text: 'hi' });
+    await flush();
+    expect(fake.calls[0].prompts).toEqual(['hi']);
+    await expect(manager.renderPluginPane(SESSION, pane.id, 50)).resolves.toBeNull();
+    expect(vi.mocked(console.warn)).toHaveBeenCalledWith(
+      '[Service:AgentSessionManager]',
+      expect.stringContaining('Plugin panes unavailable')
+    );
+    vi.mocked(console.warn).mockClear();
+  });
+
+  it('skips the attach when the SDK has no control-request method', async () => {
+    fake.control.surface = false;
+    await manager.sendPrompt(SESSION, CWD, { text: 'hi' });
+    await flush();
+    expect(fake.calls[0].requests).toEqual([]);
+    expect(fake.calls[0].prompts).toEqual(['hi']);
   });
 });
 
