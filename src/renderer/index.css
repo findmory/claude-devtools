@@ -102,8 +102,9 @@
   --prose-body: #f4f4f5;
   --prose-muted: #a1a1aa;
   --prose-link: #60a5fa;
-  --prose-code-bg: rgba(255, 255, 255, 0.08);
-  --prose-code-text: #e4e4e7;
+  --prose-code-bg: rgba(229, 181, 103, 0.1); /* Inline `code` in responses: amber */
+  --prose-code-text: #e5b567;
+  --prose-code-border: rgba(229, 181, 103, 0.22);
   --prose-pre-bg: #2b2b2b; /* Darcula background */
   --prose-pre-text: #a9b7c6; /* Darcula foreground */
   --prose-pre-border: rgba(255, 255, 255, 0.1);
@@ -309,8 +310,9 @@
   --prose-body: #2a2925;
   --prose-muted: #6d6b65;
   --prose-link: #2563eb;
-  --prose-code-bg: rgba(0, 0, 0, 0.05);
-  --prose-code-text: #3a3935;
+  --prose-code-bg: rgba(154, 103, 0, 0.08); /* Inline `code` in responses: amber */
+  --prose-code-text: #8a5a00;
+  --prose-code-border: rgba(154, 103, 0, 0.22);
   --prose-pre-bg: #f0efed;
   --prose-pre-text: #1c1b19;
   --prose-pre-border: #d5d3cf;
