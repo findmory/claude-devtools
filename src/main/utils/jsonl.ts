@@ -107,7 +107,7 @@ function parseChatHistoryEntry(entry: ChatHistoryEntry): ParsedMessage | null {
     return null;
   }
 
-  const type = parseMessageType(entry.type);
+  let type = parseMessageType(entry.type);
   if (!type) {
     return null;
   }
@@ -159,6 +159,16 @@ function parseChatHistoryEntry(entry: ChatHistoryEntry): ParsedMessage | null {
       requestId = entry.requestId;
     } else if (entry.type === 'system') {
       isMeta = entry.isMeta ?? false;
+      // Newer Claude Code writes local slash commands ("/status") and their
+      // "<local-command-stdout>" output as system entries. Older versions wrote
+      // the same text as user entries, so parse them that way and let the
+      // existing user/system-chunk classification handle them.
+      if (entry.subtype === 'local_command' && typeof entry.content === 'string') {
+        type = 'user';
+        role = 'user';
+        content = entry.content;
+        isMeta = false;
+      }
     }
   }
 

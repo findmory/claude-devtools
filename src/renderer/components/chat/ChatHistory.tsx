@@ -5,6 +5,7 @@ import { useTabNavigationController } from '@renderer/hooks/useTabNavigationCont
 import { useTabUI } from '@renderer/hooks/useTabUI';
 import { useVisibleAIGroup } from '@renderer/hooks/useVisibleAIGroup';
 import { useStore } from '@renderer/store';
+import { pickReturnScroll, type ViewWhenLeft } from '@renderer/utils/tabReturnScroll';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { ChevronsDown } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
@@ -47,7 +48,6 @@ export const ChatHistory = ({ tabId }: ChatHistoryProps): JSX.Element => {
   const {
     isContextPanelVisible,
     setContextPanelVisible,
-    savedScrollTop,
     saveScrollPosition,
     expandAIGroup,
     expandSubagentTrace,
@@ -359,9 +359,6 @@ export const ChatHistory = ({ tabId }: ChatHistoryProps): JSX.Element => {
     syncSearchMatchesWithRendered,
   ]);
 
-  // Track shouldDisableAutoScroll transitions for scroll restore coordination
-  const prevShouldDisableRef = useRef(shouldDisableAutoScroll);
-
   const { registerAIGroupRef } = useVisibleAIGroup({
     onVisibleChange: (aiGroupId) => {
       if (effectiveTabId) {
@@ -377,11 +374,19 @@ export const ChatHistory = ({ tabId }: ChatHistoryProps): JSX.Element => {
   // Content arrived while the user was scrolled up
   const [hasNewActivity, setHasNewActivity] = useState(false);
 
+  /**
+   * The view as the person last saw it. A hidden tab (display: none) reads
+   * scrollTop as 0, so this is recorded only while the tab is visible.
+   */
+  const lastViewRef = useRef<ViewWhenLeft>({ atBottom: null, scrollTop: 0, lastItemId: null });
+
   const checkScrollButton = useCallback(() => {
     const container = scrollContainerRef.current;
     if (!container) return;
     const { scrollTop, scrollHeight, clientHeight } = container;
+    if (clientHeight === 0) return; // hidden tab: nothing to measure
     const away = !isNearBottom(scrollTop, scrollHeight, clientHeight, SCROLL_THRESHOLD);
+    lastViewRef.current = { ...lastViewRef.current, atBottom: !away, scrollTop };
     setShowScrollButton(away);
     if (!away) setHasNewActivity(false);
   }, []);
@@ -698,70 +703,95 @@ export const ChatHistory = ({ tabId }: ChatHistoryProps): JSX.Element => {
 
   // Track previous active state to detect when THIS tab becomes active/inactive
   const wasActiveRef = useRef(isThisTabActive);
+  /** Set while this tab is hidden; the next time it shows, pick where to land. */
+  const returnPendingRef = useRef(!isThisTabActive);
+  const conversationRef = useRef(conversation);
+  conversationRef.current = conversation;
 
-  // Save scroll position when THIS tab becomes inactive
+  // Leaving this tab: remember the last item seen and keep the position.
   useEffect(() => {
     const wasActive = wasActiveRef.current;
     wasActiveRef.current = isThisTabActive;
-
-    // If this tab just became inactive, save its scroll position
-    if (wasActive && !isThisTabActive && scrollContainerRef.current) {
-      saveScrollPosition(scrollContainerRef.current.scrollTop);
+    if (wasActive && !isThisTabActive) {
+      const lastItemId = conversationRef.current?.items.at(-1)?.group.id ?? null;
+      lastViewRef.current = { ...lastViewRef.current, lastItemId };
+      saveScrollPosition(lastViewRef.current.scrollTop);
+      returnPendingRef.current = true;
     }
-  }, [isThisTabActive, saveScrollPosition, scrollContainerRef]);
+  }, [isThisTabActive, saveScrollPosition]);
 
   // Also save on unmount (e.g., when tab is closed)
   useEffect(() => {
-    const scrollContainer = scrollContainerRef.current;
-    return () => {
-      if (scrollContainer) {
-        saveScrollPosition(scrollContainer.scrollTop);
+    return () => saveScrollPosition(lastViewRef.current.scrollTop);
+  }, [saveScrollPosition]);
+
+  /** Put the top of a chat item at the top of the view; false when it is not drawn. */
+  const scrollItemToTop = useCallback(
+    async (itemId: string): Promise<boolean> => {
+      const container = scrollContainerRef.current;
+      if (!container) return false;
+      if (shouldVirtualize) {
+        const index = groupIndexMap.get(itemId);
+        if (index === undefined) return false;
+        rowVirtualizer.scrollToIndex(index, { align: 'start' });
+        await waitForDoubleRaf();
       }
-    };
-  }, [saveScrollPosition, scrollContainerRef]);
+      const el = chatItemRefs.current.get(itemId) ?? aiGroupRefs.current.get(itemId);
+      if (!el) return false;
+      const top =
+        el.getBoundingClientRect().top -
+        container.getBoundingClientRect().top +
+        container.scrollTop -
+        STICKY_BUTTON_OFFSET -
+        8;
+      container.scrollTop = Math.max(0, top);
+      return true;
+    },
+    [groupIndexMap, rowVirtualizer, shouldVirtualize, STICKY_BUTTON_OFFSET]
+  );
 
-  // Restore scroll position when THIS tab becomes active with saved position
-  // Uses shouldDisableAutoScroll (covers full navigation lifecycle) instead of pendingNavigation
-  // After navigation completes (transition true→false), save current position to prevent stale restore
+  // Returning to this tab: land on the first new response, the reading spot, or the
+  // bottom (see pickReturnScroll). Navigation (errors, search) takes precedence.
   useEffect(() => {
-    const wasDisabled = prevShouldDisableRef.current;
-    prevShouldDisableRef.current = shouldDisableAutoScroll;
-
-    // Navigation just completed — save current scroll position, skip restore
-    if (wasDisabled && !shouldDisableAutoScroll && scrollContainerRef.current) {
-      saveScrollPosition(scrollContainerRef.current.scrollTop);
+    if (!isThisTabActive || !returnPendingRef.current) return;
+    if (shouldDisableAutoScroll) {
+      returnPendingRef.current = false;
       return;
     }
+    if (conversationLoading || !conversation || conversation.items.length === 0) return;
 
-    if (
-      isThisTabActive &&
-      savedScrollTop !== undefined &&
-      scrollContainerRef.current &&
-      !conversationLoading &&
-      !shouldDisableAutoScroll
-    ) {
-      let frameA = 0;
-      let frameB = 0;
-      // Use double RAF so layout + virtual rows settle before restore.
-      frameA = requestAnimationFrame(() => {
-        frameB = requestAnimationFrame(() => {
-          if (scrollContainerRef.current) {
-            scrollContainerRef.current.scrollTop = savedScrollTop;
-          }
-        });
+    const target = pickReturnScroll(
+      lastViewRef.current,
+      conversation.items.map((item) => ({ id: item.group.id, type: item.type }))
+    );
+    let cancelled = false;
+    // Wait two frames so the shown tab has layout (and virtual rows) before scrolling.
+    const frame = requestAnimationFrame(() => {
+      void waitForDoubleRaf().then(async () => {
+        const container = scrollContainerRef.current;
+        if (cancelled || !container) return;
+        returnPendingRef.current = false;
+        let landed = false;
+        if (target.kind === 'item') landed = await scrollItemToTop(target.itemId);
+        else if (target.kind === 'restore') {
+          container.scrollTop = target.scrollTop;
+          landed = true;
+        }
+        if (!landed) container.scrollTop = container.scrollHeight - container.clientHeight;
+        checkScrollButton();
       });
-      return () => {
-        cancelAnimationFrame(frameA);
-        cancelAnimationFrame(frameB);
-      };
-    }
+    });
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(frame);
+    };
   }, [
     isThisTabActive,
-    savedScrollTop,
+    conversation,
     conversationLoading,
-    scrollContainerRef,
     shouldDisableAutoScroll,
-    saveScrollPosition,
+    scrollItemToTop,
+    checkScrollButton,
   ]);
 
   useEffect(() => {

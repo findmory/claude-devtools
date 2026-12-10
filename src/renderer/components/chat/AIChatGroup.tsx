@@ -141,11 +141,6 @@ const AIChatGroupInner = ({
     const td = tabId ? s.tabSessionData[tabId] : null;
     return (td?.sessionDetail ?? s.sessionDetail)?.session?.projectPath;
   });
-  const isSessionOngoing = useStore((s) => {
-    const id = s.selectedSessionId;
-    if (!id) return false;
-    return s.sessions.find((sess) => sess.id === id)?.isOngoing ?? false;
-  });
 
   // Per-tab session data subscriptions, falling back to global state
   const {
@@ -515,12 +510,7 @@ const AIChatGroupInner = ({
 
       {/* Always-visible Output */}
       <div>
-        <LastOutputDisplay
-          lastOutput={enhanced.lastOutput}
-          aiGroupId={aiGroup.id}
-          isLastGroup={aiGroup.isOngoing ?? false}
-          isSessionOngoing={isSessionOngoing}
-        />
+        <LastOutputDisplay lastOutput={enhanced.lastOutput} aiGroupId={aiGroup.id} />
       </div>
     </div>
   );

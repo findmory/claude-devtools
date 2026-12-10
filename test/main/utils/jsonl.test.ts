@@ -3,7 +3,16 @@ import * as os from 'os';
 import * as path from 'path';
 import { describe, expect, it } from 'vitest';
 
-import { analyzeSessionFileMetadata, calculateMetrics } from '../../../src/main/utils/jsonl';
+import {
+  analyzeSessionFileMetadata,
+  calculateMetrics,
+  parseJsonlLine,
+} from '../../../src/main/utils/jsonl';
+import {
+  isParsedHardNoiseMessage,
+  isParsedSystemChunkMessage,
+  isParsedUserChunkMessage,
+} from '../../../src/main/types';
 import type { ParsedMessage } from '../../../src/main/types';
 
 // Helper to create a minimal ParsedMessage
@@ -24,6 +33,49 @@ function createMessage(overrides: Partial<ParsedMessage> = {}): ParsedMessage {
 }
 
 describe('jsonl', () => {
+  describe('parseJsonlLine local_command system entries', () => {
+    const line = (content: unknown, subtype = 'local_command'): string =>
+      JSON.stringify({
+        type: 'system',
+        subtype,
+        content,
+        uuid: 'u1',
+        parentUuid: null,
+        timestamp: '2026-01-01T00:00:00Z',
+        isSidechain: false,
+        isMeta: false,
+        level: 'info',
+      });
+
+    it('parses the command line as a user chunk message', () => {
+      const msg = parseJsonlLine(
+        line('<command-name>/git</command-name>\n<command-message>git</command-message>')
+      );
+      expect(msg?.type).toBe('user');
+      expect(msg?.content).toContain('<command-name>/git</command-name>');
+      expect(msg && isParsedUserChunkMessage(msg)).toBe(true);
+    });
+
+    it('parses command output as a system chunk message', () => {
+      const msg = parseJsonlLine(
+        line("<local-command-stdout>/status isn't available</local-command-stdout>")
+      );
+      expect(msg && isParsedSystemChunkMessage(msg)).toBe(true);
+      expect(msg && isParsedHardNoiseMessage(msg)).toBe(false);
+    });
+
+    it('treats empty command output as noise', () => {
+      const msg = parseJsonlLine(line('<local-command-stdout></local-command-stdout>'));
+      expect(msg && isParsedHardNoiseMessage(msg)).toBe(true);
+    });
+
+    it('leaves other system entries as noise', () => {
+      const msg = parseJsonlLine(line(undefined, 'turn_duration'));
+      expect(msg?.type).toBe('system');
+      expect(msg && isParsedHardNoiseMessage(msg)).toBe(true);
+    });
+  });
+
   describe('calculateMetrics', () => {
     it('should return empty metrics for empty messages array', () => {
       const result = calculateMetrics([]);

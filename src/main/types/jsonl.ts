@@ -182,9 +182,11 @@ export interface AssistantEntry extends ConversationalEntry {
 
 export interface SystemEntry extends ConversationalEntry {
   type: 'system';
-  subtype: 'turn_duration' | 'init';
+  subtype: 'turn_duration' | 'init' | 'local_command';
   durationMs: number;
   isMeta: boolean;
+  /** Text of a local slash command or its output (subtype 'local_command'). */
+  content?: string;
 }
 
 export interface SummaryEntry extends BaseEntry {
