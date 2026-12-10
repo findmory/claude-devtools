@@ -2,6 +2,13 @@ import { WINDOW_ZOOM_FACTOR_CHANGED_CHANNEL } from '@shared/constants';
 import { contextBridge, ipcRenderer } from 'electron';
 
 import {
+  AGENT_GET_STATE,
+  AGENT_INTERRUPT,
+  AGENT_PERMISSION,
+  AGENT_PERMISSION_RESOLVED,
+  AGENT_RESPOND_PERMISSION,
+  AGENT_SEND_PROMPT,
+  AGENT_STATUS,
   APP_RELAUNCH,
   CONTEXT_CHANGED,
   CONTEXT_GET_ACTIVE,
@@ -66,6 +73,8 @@ import {
 } from './constants/ipcChannels';
 
 import type {
+  AgentPermissionRequest,
+  AgentSessionStatus,
   AppConfig,
   ClaudeRootFolderSelection,
   ClaudeRootInfo,
@@ -522,6 +531,52 @@ const electronAPI: ElectronAPI = {
       ipcRenderer.on(MEMORY_CHANGED, listener);
       return (): void => {
         ipcRenderer.removeListener(MEMORY_CHANGED, listener);
+      };
+    },
+  },
+
+  // Agent API (POC): send prompts to a session via the Claude Agent SDK
+  agent: {
+    sendPrompt: async (sessionId: string, cwd: string, text: string): Promise<void> => {
+      await invokeIpcWithResult<void>(AGENT_SEND_PROMPT, sessionId, cwd, text);
+    },
+    interrupt: async (sessionId: string): Promise<void> => {
+      await invokeIpcWithResult<void>(AGENT_INTERRUPT, sessionId);
+    },
+    respondPermission: async (requestId: string, allow: boolean): Promise<void> => {
+      await invokeIpcWithResult<void>(AGENT_RESPOND_PERMISSION, requestId, allow);
+    },
+    getState: async (sessionId: string) =>
+      invokeIpcWithResult<{ status: AgentSessionStatus; permissions: AgentPermissionRequest[] }>(
+        AGENT_GET_STATE,
+        sessionId
+      ),
+    onStatus: (callback: (status: AgentSessionStatus) => void): (() => void) => {
+      const listener = (_e: Electron.IpcRendererEvent, status: AgentSessionStatus): void =>
+        callback(status);
+      ipcRenderer.on(AGENT_STATUS, listener);
+      return (): void => {
+        ipcRenderer.removeListener(AGENT_STATUS, listener);
+      };
+    },
+    onPermission: (callback: (request: AgentPermissionRequest) => void): (() => void) => {
+      const listener = (_e: Electron.IpcRendererEvent, request: AgentPermissionRequest): void =>
+        callback(request);
+      ipcRenderer.on(AGENT_PERMISSION, listener);
+      return (): void => {
+        ipcRenderer.removeListener(AGENT_PERMISSION, listener);
+      };
+    },
+    onPermissionResolved: (
+      callback: (data: { sessionId: string; requestId: string }) => void
+    ): (() => void) => {
+      const listener = (
+        _e: Electron.IpcRendererEvent,
+        data: { sessionId: string; requestId: string }
+      ): void => callback(data);
+      ipcRenderer.on(AGENT_PERMISSION_RESOLVED, listener);
+      return (): void => {
+        ipcRenderer.removeListener(AGENT_PERMISSION_RESOLVED, listener);
       };
     },
   },

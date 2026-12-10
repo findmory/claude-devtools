@@ -16,6 +16,7 @@
 import { createLogger } from '@shared/utils/logger';
 import { ipcMain } from 'electron';
 
+import { registerAgentHandlers, removeAgentHandlers } from './agent';
 import { initializeConfigHandlers, registerConfigHandlers, removeConfigHandlers } from './config';
 import {
   initializeContextHandlers,
@@ -99,6 +100,7 @@ export function initializeIpcHandlers(
   registerContextHandlers(ipcMain);
   registerMemoryHandlers(ipcMain);
   registerWindowHandlers(ipcMain);
+  registerAgentHandlers(ipcMain);
 
   logger.info('All handlers registered');
 }
@@ -121,6 +123,7 @@ export function removeIpcHandlers(): void {
   removeContextHandlers(ipcMain);
   removeMemoryHandlers(ipcMain);
   removeWindowHandlers(ipcMain);
+  removeAgentHandlers(ipcMain);
 
   logger.info('All handlers removed');
 }

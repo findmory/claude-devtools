@@ -212,3 +212,28 @@ export const MEMORY_CHANGED = 'memory:changed';
 
 /** Find sessions whose IDs contain a given hex fragment */
 export const FIND_SESSIONS_BY_PARTIAL_ID = 'find-sessions-by-partial-id';
+
+// =============================================================================
+// Agent (POC): send prompts to a session via the Claude Agent SDK
+// =============================================================================
+
+/** Send a prompt to a session (resumes it on first use) */
+export const AGENT_SEND_PROMPT = 'agent:sendPrompt';
+
+/** Interrupt the running turn */
+export const AGENT_INTERRUPT = 'agent:interrupt';
+
+/** Answer a pending permission request */
+export const AGENT_RESPOND_PERMISSION = 'agent:respondPermission';
+
+/** Get current status + pending permission requests for a session */
+export const AGENT_GET_STATE = 'agent:getState';
+
+/** Status change event (main → renderer) */
+export const AGENT_STATUS = 'agent:status';
+
+/** Permission request event (main → renderer) */
+export const AGENT_PERMISSION = 'agent:permission';
+
+/** Permission request resolved/cancelled event (main → renderer) */
+export const AGENT_PERMISSION_RESOLVED = 'agent:permissionResolved';

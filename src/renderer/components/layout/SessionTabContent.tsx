@@ -5,15 +5,18 @@
 
 import { useEffect } from 'react';
 
+import { isElectronMode } from '@renderer/api';
 import { useStore } from '@renderer/store';
 import { AlertCircle, RefreshCw } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
+
+import { PromptComposer } from '../chat/PromptComposer';
 
 import { MiddlePanel } from './MiddlePanel';
 
 import type { Tab } from '@renderer/types/tabs';
 
-export const SessionTabContent = ({
+const SessionTabBody = ({
   tab,
   isActive,
 }: Readonly<{ tab: Tab; isActive: boolean }>): React.JSX.Element => {
@@ -97,6 +100,40 @@ export const SessionTabContent = ({
   return (
     <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-claude-dark-surface">
       <MiddlePanel tabId={tab.id} />
+    </div>
+  );
+};
+
+/**
+ * Session tab with a prompt composer docked at the bottom (POC).
+ * The composer sits outside the loading/error branches so typed text and run
+ * state survive session refreshes.
+ */
+export const SessionTabContent = ({
+  tab,
+  isActive,
+}: Readonly<{ tab: Tab; isActive: boolean }>): React.JSX.Element => {
+  const { cwd, activeContextId } = useStore(
+    useShallow((s) => {
+      const detail = s.tabSessionData[tab.id]?.sessionDetail;
+      // Prefer the exact cwd the CLI recorded: resume looks sessions up by cwd,
+      // and the decoded project path can differ (dashes, path casing).
+      const recordedCwd = detail?.messages.find((m) => m.cwd)?.cwd;
+      return {
+        cwd: recordedCwd ?? detail?.session.projectPath ?? null,
+        activeContextId: s.activeContextId,
+      };
+    })
+  );
+
+  const canPrompt = isElectronMode() && activeContextId === 'local' && !!tab.sessionId && !!cwd;
+
+  return (
+    <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+      <div className="flex min-h-0 flex-1 flex-col">
+        <SessionTabBody tab={tab} isActive={isActive} />
+      </div>
+      {canPrompt && tab.sessionId && cwd && <PromptComposer sessionId={tab.sessionId} cwd={cwd} />}
     </div>
   );
 };

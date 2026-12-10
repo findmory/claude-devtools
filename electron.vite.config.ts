@@ -8,7 +8,12 @@ import type { Plugin } from 'vite'
 // so they get bundled into the main process output.
 // This avoids pnpm symlink issues with electron-builder's asar packaging.
 const pkg = JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf-8'))
-const prodDeps = Object.keys(pkg.dependencies || {})
+// The Agent SDK is ESM and locates its bundled Claude Code binary at runtime:
+// keep it external and load it from node_modules instead of bundling it.
+const RUNTIME_EXTERNAL_DEPS = ['@anthropic-ai/claude-agent-sdk']
+const prodDeps = Object.keys(pkg.dependencies || {}).filter(
+  (dep) => !RUNTIME_EXTERNAL_DEPS.includes(dep)
+)
 
 // Rollup plugin: stub out native .node addon imports with empty modules.
 // ssh2 and cpu-features use optional native bindings that can't be bundled,

@@ -343,6 +343,42 @@ export interface HttpServerAPI {
 }
 
 // =============================================================================
+// Agent API (POC, Electron local mode only): send prompts to a session
+// =============================================================================
+
+export interface AgentSessionStatus {
+  sessionId: string;
+  /** running: a prompt is being processed; idle: waiting for input */
+  state: 'idle' | 'running' | 'error';
+  error?: string;
+}
+
+export interface AgentPermissionRequest {
+  requestId: string;
+  sessionId: string;
+  toolName: string;
+  /** Full prompt sentence, e.g. "Claude wants to write note.txt" */
+  title: string;
+  description?: string;
+  /** One-line summary of the tool input (command, file path, ...) */
+  detail: string;
+}
+
+export interface AgentAPI {
+  sendPrompt: (sessionId: string, cwd: string, text: string) => Promise<void>;
+  interrupt: (sessionId: string) => Promise<void>;
+  respondPermission: (requestId: string, allow: boolean) => Promise<void>;
+  getState: (
+    sessionId: string
+  ) => Promise<{ status: AgentSessionStatus; permissions: AgentPermissionRequest[] }>;
+  onStatus: (callback: (status: AgentSessionStatus) => void) => () => void;
+  onPermission: (callback: (request: AgentPermissionRequest) => void) => () => void;
+  onPermissionResolved: (
+    callback: (data: { sessionId: string; requestId: string }) => void
+  ) => () => void;
+}
+
+// =============================================================================
 // Main Electron API
 // =============================================================================
 
@@ -478,6 +514,9 @@ export interface ElectronAPI {
 
   // Memory API — per-project Claude memory viewer
   memory: MemoryAPI;
+
+  /** Send prompts to sessions (Electron only; undefined in browser/HTTP mode) */
+  agent?: AgentAPI;
 }
 
 // =============================================================================
