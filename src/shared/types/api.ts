@@ -652,6 +652,12 @@ export interface ElectronAPI {
     sessionIds: string[],
     options?: SessionsByIdsOptions
   ) => Promise<Session[]>;
+  /** Rename a session as Claude Code's /rename does (local sessions only). */
+  renameSession: (
+    projectId: string,
+    sessionId: string,
+    title: string
+  ) => Promise<{ success: true; title: string } | { success: false; error: string }>;
 
   // Repository grouping (worktree support)
   getRepositoryGroups: () => Promise<RepositoryGroup[]>;

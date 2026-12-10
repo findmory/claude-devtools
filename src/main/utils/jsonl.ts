@@ -361,6 +361,31 @@ export interface SessionFileMetadata {
   /** Per-phase token breakdown */
   phaseBreakdown?: PhaseTokenBreakdown[];
   hasDisplayableContent: boolean;
+  /** Latest name given with /rename (or the app's rename) */
+  customTitle?: string;
+  /** Latest title Claude Code generated for the session */
+  aiTitle?: string;
+}
+
+/**
+ * Title lines Claude Code appends to a session file:
+ * `{"type":"custom-title","customTitle":"..."}` from /rename, and
+ * `{"type":"ai-title","aiTitle":"..."}` generated automatically.
+ */
+export function readSessionTitleEntry(
+  entry: unknown
+): { kind: 'custom' | 'ai'; title: string } | null {
+  if (typeof entry !== 'object' || entry === null) return null;
+  const e = entry as Record<string, unknown>;
+  if (e.type === 'custom-title' && typeof e.customTitle === 'string') {
+    const title = e.customTitle.trim();
+    return title ? { kind: 'custom', title } : null;
+  }
+  if (e.type === 'ai-title' && typeof e.aiTitle === 'string') {
+    const title = e.aiTitle.trim();
+    return title ? { kind: 'ai', title } : null;
+  }
+  return null;
 }
 
 /**
@@ -394,6 +419,9 @@ export async function analyzeSessionFileMetadata(
   // After a UserGroup, await the first main-thread assistant message to count the AIGroup
   let awaitingAIGroup = false;
   let gitBranch: string | null = null;
+  // The last title line of each kind wins
+  let customTitle: string | undefined;
+  let aiTitle: string | undefined;
 
   let activityIndex = 0;
   let lastEndingIndex = -1;
@@ -419,6 +447,13 @@ export async function analyzeSessionFileMetadata(
     try {
       entry = JSON.parse(trimmed) as ChatHistoryEntry;
     } catch {
+      continue;
+    }
+
+    const titleEntry = readSessionTitleEntry(entry);
+    if (titleEntry) {
+      if (titleEntry.kind === 'custom') customTitle = titleEntry.title;
+      else aiTitle = titleEntry.title;
       continue;
     }
 
@@ -654,5 +689,7 @@ export async function analyzeSessionFileMetadata(
     compactionCount: compactionPhases.length > 0 ? compactionPhases.length : undefined,
     phaseBreakdown,
     hasDisplayableContent,
+    ...(customTitle ? { customTitle } : {}),
+    ...(aiTitle ? { aiTitle } : {}),
   };
 }

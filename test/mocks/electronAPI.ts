@@ -33,6 +33,7 @@ export interface MockElectronAPI {
   getSessionDetail: ReturnType<
     typeof vi.fn<(projectId: string, sessionId: string) => Promise<SessionDetail | null>>
   >;
+  renameSession: ReturnType<typeof vi.fn>;
   getRepositoryGroups: ReturnType<typeof vi.fn>;
   getWorktreeSessions: ReturnType<typeof vi.fn>;
   getSubagentDetail: ReturnType<typeof vi.fn>;
@@ -96,6 +97,7 @@ export function createMockElectronAPI(): MockElectronAPI {
       totalCount: 0,
     }),
     getSessionDetail: vi.fn().mockResolvedValue(null),
+    renameSession: vi.fn().mockResolvedValue({ success: false, error: 'not mocked' }),
     deleteSession: vi.fn().mockResolvedValue({ success: true }),
     getRepositoryGroups: vi.fn().mockResolvedValue([]),
     getWorktreeSessions: vi.fn().mockResolvedValue([]),

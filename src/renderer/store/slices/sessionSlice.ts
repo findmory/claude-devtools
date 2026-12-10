@@ -3,6 +3,7 @@
  */
 
 import { api } from '@renderer/api';
+import { truncateLabel } from '@renderer/types/tabs';
 import { createLogger } from '@shared/utils/logger';
 
 import { getAllTabs } from '../utils/paneHelpers';
@@ -56,6 +57,8 @@ export interface SessionSlice {
   refreshSessionsInPlace: (projectId: string) => Promise<void>;
   /** Toggle pin/unpin for a session */
   togglePinSession: (sessionId: string) => Promise<void>;
+  /** Rename a session (written to its file, as /rename does). Returns an error message on failure. */
+  renameSession: (projectId: string, sessionId: string, title: string) => Promise<string | null>;
   /** Load pinned sessions from config for current project */
   loadPinnedSessions: () => Promise<void>;
   /** Set session sort mode */
@@ -303,6 +306,30 @@ export const createSessionSlice: StateCreator<AppState, [], [], SessionSlice> = 
       });
     } catch (error) {
       logger.error('refreshSessionsInPlace error:', error);
+    }
+  },
+
+  renameSession: async (projectId: string, sessionId: string, title: string) => {
+    try {
+      const result = await api.renameSession(projectId, sessionId, title);
+      if (!result.success) return result.error;
+      const customTitle = result.title;
+      // Show the new name now; the file watcher refresh confirms it
+      set((s) => ({
+        sessions: s.sessions.map((session) =>
+          session.id === sessionId ? { ...session, customTitle } : session
+        ),
+      }));
+      const state = get();
+      for (const tab of state.getAllPaneTabs()) {
+        if (tab.type === 'session' && tab.sessionId === sessionId) {
+          state.updateTabLabel(tab.id, truncateLabel(customTitle));
+        }
+      }
+      return null;
+    } catch (error) {
+      logger.error('renameSession error:', error);
+      return 'Could not save the new name';
     }
   },
 

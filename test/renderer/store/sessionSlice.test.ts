@@ -314,6 +314,35 @@ describe('sessionSlice', () => {
     });
   });
 
+  describe('renameSession', () => {
+    it('shows the new name in the list and in open tabs', async () => {
+      store.setState({
+        sessions: [{ id: 's1', firstMessage: 'fix the login bug' }] as never[],
+      });
+      store.getState().openTab({ type: 'session', sessionId: 's1', projectId: 'p1', label: 'fix' });
+      mockAPI.renameSession.mockResolvedValue({ success: true, title: 'Login fix' });
+
+      await expect(store.getState().renameSession('p1', 's1', ' Login fix ')).resolves.toBeNull();
+
+      expect(mockAPI.renameSession).toHaveBeenCalledWith('p1', 's1', ' Login fix ');
+      expect(store.getState().sessions[0].customTitle).toBe('Login fix');
+      expect(store.getState().openTabs[0].label).toBe('Login fix');
+    });
+
+    it('returns the error and changes nothing when saving fails', async () => {
+      store.setState({ sessions: [{ id: 's1', firstMessage: 'fix' }] as never[] });
+      mockAPI.renameSession.mockResolvedValue({
+        success: false,
+        error: 'Could not save the new name',
+      });
+
+      await expect(store.getState().renameSession('p1', 's1', 'Login fix')).resolves.toBe(
+        'Could not save the new name'
+      );
+      expect(store.getState().sessions[0].customTitle).toBeUndefined();
+    });
+  });
+
   describe('deleteSession', () => {
     beforeEach(() => {
       store.setState({
@@ -332,10 +361,12 @@ describe('sessionSlice', () => {
         projectId: 'project-1',
         label: 'Doomed',
       });
-      store.getState().openTab(
-        { type: 'session', sessionId: 'session-2', projectId: 'project-1', label: 'Keep' },
-        { forceNewTab: true }
-      );
+      store
+        .getState()
+        .openTab(
+          { type: 'session', sessionId: 'session-2', projectId: 'project-1', label: 'Keep' },
+          { forceNewTab: true }
+        );
       expect(store.getState().openTabs).toHaveLength(2);
 
       const result = await store.getState().deleteSession('session-1');
