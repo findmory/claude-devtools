@@ -4,12 +4,15 @@ import { contextBridge, ipcRenderer } from 'electron';
 import {
   AGENT_CLOSE_SESSION,
   AGENT_FOCUS_SESSION,
+  AGENT_GET_COMMANDS,
   AGENT_GET_STATE,
   AGENT_INTERRUPT,
   AGENT_NOTIFY,
+  AGENT_OPEN_IN_TERMINAL,
   AGENT_PERMISSION,
   AGENT_PERMISSION_RESOLVED,
   AGENT_RESPOND_PERMISSION,
+  AGENT_SEARCH_FILES,
   AGENT_SEND_PROMPT,
   AGENT_STATUS,
   APP_RELAUNCH,
@@ -76,7 +79,10 @@ import {
 } from './constants/ipcChannels';
 
 import type {
+  AgentCommand,
+  AgentFileMatch,
   AgentPermissionRequest,
+  AgentPromptInput,
   AgentSessionStatus,
   AppConfig,
   ClaudeRootFolderSelection,
@@ -540,8 +546,15 @@ const electronAPI: ElectronAPI = {
 
   // Agent API (POC): send prompts to a session via the Claude Agent SDK
   agent: {
-    sendPrompt: async (sessionId: string, cwd: string, text: string): Promise<void> => {
-      await invokeIpcWithResult<void>(AGENT_SEND_PROMPT, sessionId, cwd, text);
+    sendPrompt: async (sessionId: string, cwd: string, input: AgentPromptInput): Promise<void> => {
+      await invokeIpcWithResult<void>(AGENT_SEND_PROMPT, sessionId, cwd, input);
+    },
+    getCommands: (sessionId: string, cwd: string): Promise<AgentCommand[]> =>
+      invokeIpcWithResult<AgentCommand[]>(AGENT_GET_COMMANDS, sessionId, cwd),
+    searchFiles: (cwd: string, query: string): Promise<AgentFileMatch[]> =>
+      invokeIpcWithResult<AgentFileMatch[]>(AGENT_SEARCH_FILES, cwd, query),
+    openInTerminal: async (sessionId: string, cwd: string, prompt?: string): Promise<void> => {
+      await invokeIpcWithResult<void>(AGENT_OPEN_IN_TERMINAL, sessionId, cwd, prompt);
     },
     interrupt: async (sessionId: string): Promise<void> => {
       await invokeIpcWithResult<void>(AGENT_INTERRUPT, sessionId);

@@ -3,10 +3,12 @@
  * Each session tab has its own instance to preserve state.
  */
 
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 
 import { isElectronMode } from '@renderer/api';
 import { useStore } from '@renderer/store';
+import { buildPromptHistory } from '@renderer/utils/composerInput';
+import { sanitizeDisplayContent } from '@shared/utils/contentSanitizer';
 import { AlertCircle, RefreshCw } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 
@@ -127,6 +129,19 @@ export const SessionTabContent = ({
     })
   );
 
+  const conversation = useStore((s) => s.tabSessionData[tab.id]?.conversation);
+  // Earlier prompts for Up-arrow recall, as the user typed them (commands shown as /name args)
+  const history = useMemo(() => {
+    if (!conversation) return [];
+    const prompts: string[] = [];
+    for (const item of conversation.items) {
+      if (item.type !== 'user') continue;
+      const raw = item.group.content.rawText ?? item.group.content.text ?? '';
+      prompts.push(sanitizeDisplayContent(raw));
+    }
+    return buildPromptHistory(prompts);
+  }, [conversation]);
+
   const canPrompt = isElectronMode() && activeContextId === 'local' && !!tab.sessionId && !!cwd;
 
   return (
@@ -134,7 +149,9 @@ export const SessionTabContent = ({
       <div className="flex min-h-0 flex-1 flex-col">
         <SessionTabBody tab={tab} isActive={isActive} />
       </div>
-      {canPrompt && tab.sessionId && cwd && <PromptComposer sessionId={tab.sessionId} cwd={cwd} />}
+      {canPrompt && tab.sessionId && cwd && (
+        <PromptComposer sessionId={tab.sessionId} cwd={cwd} history={history} isActive={isActive} />
+      )}
     </div>
   );
 };

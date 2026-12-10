@@ -895,7 +895,7 @@ export const ChatHistory = ({ tabId }: ChatHistoryProps): JSX.Element => {
                 ))
               )}
               {pendingPrompts.map((p) => (
-                <PendingPromptBubble key={p.id} text={p.text} />
+                <PendingPromptBubble key={p.id} text={p.text} imageUrls={p.imageUrls} />
               ))}
             </div>
           </div>

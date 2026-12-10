@@ -4,4 +4,7 @@
 
 export * from './AgentSessionManager';
 export * from './claudeBinary';
+export * from './commandCatalog';
+export * from './fileSearch';
+export * from './openInTerminal';
 export * from './SessionRegistry';

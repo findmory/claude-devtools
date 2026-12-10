@@ -26,8 +26,8 @@ const SESSION = 's1';
 
 describe('reconcilePendingPrompts', () => {
   const pending = [
-    { id: 'a', text: 'first', sentAt: 10_000 },
-    { id: 'b', text: '/compact', sentAt: 20_000 },
+    { id: 'a', text: 'first', imageUrls: [], sentAt: 10_000 },
+    { id: 'b', text: '/compact', imageUrls: [], sentAt: 20_000 },
   ];
 
   it('keeps prompts that have not appeared yet', () => {
@@ -54,15 +54,15 @@ describe('agentSlice', () => {
 
   it('shows a pending bubble as soon as a prompt is sent', async () => {
     agentMock.sendPrompt.mockResolvedValue(undefined);
-    await store.getState().agentSendPrompt(SESSION, '/cwd', 'hello');
+    await store.getState().agentSendPrompt(SESSION, '/cwd', { text: 'hello' });
     const session = store.getState().agentSessions[SESSION];
     expect(session?.pendingPrompts.map((p) => p.text)).toEqual(['hello']);
-    expect(agentMock.sendPrompt).toHaveBeenCalledWith(SESSION, '/cwd', 'hello');
+    expect(agentMock.sendPrompt).toHaveBeenCalledWith(SESSION, '/cwd', { text: 'hello' });
   });
 
   it('removes the bubble and records the error when sending fails', async () => {
     agentMock.sendPrompt.mockRejectedValue(new Error('running elsewhere'));
-    const ok = await store.getState().agentSendPrompt(SESSION, '/cwd', 'hello');
+    const ok = await store.getState().agentSendPrompt(SESSION, '/cwd', { text: 'hello' });
     const session = store.getState().agentSessions[SESSION];
     expect(ok).toBe(false);
     expect(session?.pendingPrompts).toEqual([]);
@@ -97,7 +97,7 @@ describe('agentSlice', () => {
 
   it('drops pending bubbles when a run errors', async () => {
     agentMock.sendPrompt.mockResolvedValue(undefined);
-    await store.getState().agentSendPrompt(SESSION, '/cwd', 'hello');
+    await store.getState().agentSendPrompt(SESSION, '/cwd', { text: 'hello' });
     store.getState().agentHandleStatus({ sessionId: SESSION, state: 'error', error: 'boom' });
     expect(store.getState().agentSessions[SESSION]?.pendingPrompts).toEqual([]);
   });

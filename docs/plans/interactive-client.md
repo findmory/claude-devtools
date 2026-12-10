@@ -62,6 +62,10 @@ Whatever sends you back to the terminal becomes the next item.
     `toggleMcpServer()`, `reconnectMcpServer()`
   - `/context` usage: `getContextUsage()`, or the app's existing context panel
   - `/resume`: the app's own session list
+- Verified 12-09-2026: in headless mode built-ins such as `/context`, `/model`, `/mcp`, `/usage`,
+  `/config` and `/color` print text that is saved to the JSONL as local-command output, so the app
+  sends every command as text. `/clear` is the exception for now (it starts a new conversation the
+  tab would not follow) and opens in the terminal. The menu always ends with "Open in Terminal".
 - Every other menu-style command shows in the menu with an "Open in Terminal" action that runs
   `claude --resume <id>` in the user's terminal app. Not planned: `/config`, `/output-style`,
   `/memory`, `/status`, `/usage-credits`, `/extra-usage`, `/auto-mode-setup`, `/design`,
@@ -71,8 +75,7 @@ Whatever sends you back to the terminal becomes the next item.
 
 - `@` autocompletes files and folders in the session's working directory (`git ls-files`, plus
   folders). Subagents and MCP resources are out of scope for now.
-- Verify whether headless mode expands `@path` like the CLI. If not, the app attaches the file
-  contents itself.
+- Headless mode expands `@path` like the CLI (verified 12-09-2026), so mentions are sent as text.
 - Images can be pasted or dragged into the composer and sent as image content blocks.
 
 ### Approvals and questions
@@ -109,7 +112,7 @@ Each phase should be usable on its own.
 1. **Foundations.** Installed `claude` binary. Layout fix. Read-only state for sessions running
    elsewhere. Process lifetime. Parallel sessions with badges and notifications.
 2. **Input.** `/` menu with "Open in Terminal" fallback. `@` files and folders. Image paste and drop.
-   CLI keyboard shortcuts.
+   CLI keyboard shortcuts. Shift+Tab mode cycling moves to step 3 with the mode switcher.
 3. **Approvals and questions.** Full permission card. Mode switcher. `/model`, `/mcp`, `/context`,
    and `/resume` mapped to the session list. Question and plan cards. Sign-in message.
 4. **New sessions.** Sidebar button and Cmd+N.

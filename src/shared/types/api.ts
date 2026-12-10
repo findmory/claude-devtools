@@ -346,6 +346,36 @@ export interface HttpServerAPI {
 // Agent API (POC, Electron local mode only): send prompts to a session
 // =============================================================================
 
+/** Image pasted or dropped into the composer (base64, no data: prefix) */
+export interface AgentImageAttachment {
+  mediaType: 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp';
+  data: string;
+}
+
+/** What the composer sends: text (may contain /commands and @mentions) plus images */
+export interface AgentPromptInput {
+  text: string;
+  images?: AgentImageAttachment[];
+}
+
+/** A slash command offered in the composer's `/` menu */
+export interface AgentCommand {
+  name: string;
+  description: string;
+  argumentHint?: string;
+  aliases?: string[];
+  /** Claude Code's own command (vs. a skill, custom, plugin or MCP command) */
+  builtin: boolean;
+  /** Does not work from the app; offered as "Open in Terminal" */
+  terminalOnly: boolean;
+}
+
+/** A file or folder offered in the composer's `@` menu (path relative to the session cwd) */
+export interface AgentFileMatch {
+  path: string;
+  isDir: boolean;
+}
+
 export interface AgentSessionStatus {
   sessionId: string;
   /** running: a prompt is being processed; idle: waiting for input */
@@ -367,7 +397,13 @@ export interface AgentPermissionRequest {
 }
 
 export interface AgentAPI {
-  sendPrompt: (sessionId: string, cwd: string, text: string) => Promise<void>;
+  sendPrompt: (sessionId: string, cwd: string, input: AgentPromptInput) => Promise<void>;
+  /** Slash commands available in this session's working directory */
+  getCommands: (sessionId: string, cwd: string) => Promise<AgentCommand[]>;
+  /** Files and folders under cwd matching the query, best first */
+  searchFiles: (cwd: string, query: string) => Promise<AgentFileMatch[]>;
+  /** Hand the session to `claude --resume` in the user's terminal, optionally running a prompt */
+  openInTerminal: (sessionId: string, cwd: string, prompt?: string) => Promise<void>;
   interrupt: (sessionId: string) => Promise<void>;
   respondPermission: (requestId: string, allow: boolean) => Promise<void>;
   getState: (

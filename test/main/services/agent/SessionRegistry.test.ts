@@ -7,7 +7,12 @@ import {
 
 describe('parseRegistryEntry', () => {
   it('reads pid and sessionId', () => {
-    const raw = JSON.stringify({ pid: 42, sessionId: 'abc', kind: 'interactive', entrypoint: 'cli' });
+    const raw = JSON.stringify({
+      pid: 42,
+      sessionId: 'abc',
+      kind: 'interactive',
+      entrypoint: 'cli',
+    });
     expect(parseRegistryEntry(raw)).toEqual({ pid: 42, sessionId: 'abc' });
   });
 

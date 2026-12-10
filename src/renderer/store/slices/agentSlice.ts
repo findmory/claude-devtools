@@ -13,12 +13,18 @@
 import { api } from '@renderer/api';
 
 import type { AppState } from '../types';
-import type { AgentPermissionRequest, AgentSessionStatus } from '@shared/types/api';
+import type {
+  AgentPermissionRequest,
+  AgentPromptInput,
+  AgentSessionStatus,
+} from '@shared/types/api';
 import type { StateCreator } from 'zustand';
 
 export interface PendingPrompt {
   id: string;
   text: string;
+  /** data: URLs of attached images, for the bubble's thumbnails */
+  imageUrls: string[];
   /** ms since epoch when the prompt was sent */
   sentAt: number;
 }
@@ -38,7 +44,9 @@ export interface AgentSlice {
   agentSessions: Record<string, AgentSessionState | undefined>;
 
   agentLoadState: (sessionId: string) => Promise<void>;
-  agentSendPrompt: (sessionId: string, cwd: string, text: string) => Promise<boolean>;
+  agentSendPrompt: (sessionId: string, cwd: string, input: AgentPromptInput) => Promise<boolean>;
+  /** Hand the session to `claude --resume` in the user's terminal */
+  agentOpenInTerminal: (sessionId: string, cwd: string, prompt?: string) => Promise<void>;
   agentInterrupt: (sessionId: string) => Promise<void>;
   agentRespondPermission: (sessionId: string, requestId: string, allow: boolean) => Promise<void>;
   agentClearAttention: (sessionId: string) => void;
@@ -111,17 +119,22 @@ export const createAgentSlice: StateCreator<AppState, [], [], AgentSlice> = (set
       }
     },
 
-    agentSendPrompt: async (sessionId, cwd, text) => {
+    agentSendPrompt: async (sessionId, cwd, input) => {
       const agent = api.agent;
       if (!agent) return false;
-      const prompt: PendingPrompt = { id: `pending-${++pendingCounter}`, text, sentAt: Date.now() };
+      const prompt: PendingPrompt = {
+        id: `pending-${++pendingCounter}`,
+        text: input.text,
+        imageUrls: (input.images ?? []).map((img) => `data:${img.mediaType};base64,${img.data}`),
+        sentAt: Date.now(),
+      };
       update(sessionId, (s) => ({
         ...s,
         pendingPrompts: [...s.pendingPrompts, prompt],
         sendError: null,
       }));
       try {
-        await agent.sendPrompt(sessionId, cwd, text);
+        await agent.sendPrompt(sessionId, cwd, input);
         return true;
       } catch (error) {
         update(sessionId, (s) => ({
@@ -130,6 +143,20 @@ export const createAgentSlice: StateCreator<AppState, [], [], AgentSlice> = (set
           sendError: error instanceof Error ? error.message : String(error),
         }));
         return false;
+      }
+    },
+
+    agentOpenInTerminal: async (sessionId, cwd, prompt) => {
+      const agent = api.agent;
+      if (!agent) return;
+      try {
+        update(sessionId, (s) => ({ ...s, sendError: null }));
+        await agent.openInTerminal(sessionId, cwd, prompt);
+      } catch (error) {
+        update(sessionId, (s) => ({
+          ...s,
+          sendError: error instanceof Error ? error.message : String(error),
+        }));
       }
     },
 

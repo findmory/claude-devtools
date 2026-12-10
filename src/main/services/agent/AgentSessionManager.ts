@@ -19,6 +19,8 @@ import { randomUUID } from 'crypto';
 import { EventEmitter } from 'events';
 import { statSync } from 'fs';
 
+import { toAgentCommands } from './commandCatalog';
+
 import type * as AgentSdkModule from '@anthropic-ai/claude-agent-sdk';
 import type {
   CanUseTool,
@@ -26,11 +28,61 @@ import type {
   Query,
   SDKUserMessage,
 } from '@anthropic-ai/claude-agent-sdk';
-import type { AgentPermissionRequest, AgentSessionStatus } from '@shared/types/api';
+import type {
+  AgentCommand,
+  AgentPermissionRequest,
+  AgentPromptInput,
+  AgentSessionStatus,
+} from '@shared/types/api';
 
 const logger = createLogger('Service:AgentSessionManager');
 
 const SESSION_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const COMMAND_CACHE_TTL_MS = 5 * 60 * 1000;
+
+const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+/** The API accepts images up to 5 MB (base64-encoded size). */
+export const MAX_IMAGE_BASE64_LENGTH = 5 * 1024 * 1024;
+const MAX_IMAGES = 20;
+
+type UserContentBlock =
+  | { type: 'text'; text: string }
+  | { type: 'image'; source: { type: 'base64'; media_type: string; data: string } };
+
+/**
+ * Build the user message content: plain text, or image blocks followed by the
+ * text when images are attached. Throws on empty or invalid input.
+ */
+// Text-only prompts stay a plain string, the same shape the CLI sends.
+// eslint-disable-next-line sonarjs/function-return-type -- string or content blocks by design
+export function buildUserContent(input: AgentPromptInput): SDKUserMessage['message']['content'] {
+  const text = typeof input.text === 'string' ? input.text : '';
+  const images = input.images ?? [];
+  if (!text.trim() && images.length === 0) throw new Error('Prompt is empty');
+  if (images.length === 0) return text;
+  if (images.length > MAX_IMAGES) throw new Error(`Attach at most ${MAX_IMAGES} images`);
+
+  const blocks: UserContentBlock[] = [];
+  for (const image of images) {
+    if (!IMAGE_TYPES.has(image.mediaType))
+      throw new Error(`Unsupported image type: ${image.mediaType}`);
+    if (
+      typeof image.data !== 'string' ||
+      !image.data ||
+      image.data.length > MAX_IMAGE_BASE64_LENGTH
+    ) {
+      throw new Error('Image is empty or larger than 5 MB');
+    }
+    blocks.push({
+      type: 'image',
+      source: { type: 'base64', media_type: image.mediaType, data: image.data },
+    });
+  }
+  if (text.trim()) blocks.push({ type: 'text', text });
+  // MessageParam content accepts image blocks; the SDK's bundled typings narrow it.
+  return blocks as SDKUserMessage['message']['content'];
+}
 
 /** Stop a session's CLI process after this long with nothing running or pending. */
 export const DEFAULT_IDLE_TIMEOUT_MS = 30 * 60 * 1000;
@@ -126,6 +178,7 @@ export class AgentSessionManager extends EventEmitter<AgentSessionManagerEvents>
   private runners = new Map<string, Runner>();
   private pending = new Map<string, PendingPermission>();
   private sdk: AgentSdk | null = null;
+  private commandCache = new Map<string, { at: number; commands: AgentCommand[] }>();
   private readonly deps: Required<Omit<AgentSessionManagerDeps, 'registry'>> & {
     registry: RunningElsewhereSource | null;
   };
@@ -167,9 +220,9 @@ export class AgentSessionManager extends EventEmitter<AgentSessionManagerEvents>
     return [...this.runners.keys()];
   }
 
-  async sendPrompt(sessionId: string, cwd: string, text: string): Promise<void> {
+  async sendPrompt(sessionId: string, cwd: string, input: AgentPromptInput): Promise<void> {
     if (!SESSION_ID_RE.test(sessionId)) throw new Error('Invalid session ID');
-    if (!text.trim()) throw new Error('Prompt is empty');
+    const content = buildUserContent(input);
 
     let runner = this.runners.get(sessionId);
     if (!runner) {
@@ -187,11 +240,50 @@ export class AgentSessionManager extends EventEmitter<AgentSessionManagerEvents>
 
     runner.input.push({
       type: 'user',
-      message: { role: 'user', content: text },
+      message: { role: 'user', content },
       parent_tool_use_id: null,
       origin: { kind: 'human' },
     });
     this.setState(runner, 'running');
+  }
+
+  /**
+   * Slash commands for the `/` menu. Asks the session's running CLI when there is
+   * one; otherwise starts a short-lived CLI in cwd just to list them (about a
+   * second, no session file is created). Probe results are cached per cwd.
+   */
+  async getCommands(sessionId: string, cwd: string): Promise<AgentCommand[]> {
+    const runner = this.runners.get(sessionId);
+    if (runner) return toAgentCommands(await runner.query.supportedCommands());
+
+    const cached = this.commandCache.get(cwd);
+    if (cached && Date.now() - cached.at < COMMAND_CACHE_TTL_MS) return cached.commands;
+    if (!this.deps.isDirectory(cwd)) throw new Error(`Working directory not found: ${cwd}`);
+
+    this.sdk ??= await this.deps.loadSdk();
+    const executable = await this.deps.resolveExecutable();
+    const idle = new InputQueue();
+    const probe = this.sdk.query({
+      prompt: idle.iterate(),
+      options: {
+        cwd,
+        ...(executable ? { pathToClaudeCodeExecutable: executable } : {}),
+        systemPrompt: { type: 'preset', preset: 'claude_code' },
+        settingSources: ['user', 'project', 'local'],
+      },
+    });
+    try {
+      const commands = toAgentCommands(await probe.supportedCommands());
+      this.commandCache.set(cwd, { at: Date.now(), commands });
+      return commands;
+    } finally {
+      idle.close();
+      try {
+        probe.close();
+      } catch {
+        // already closed
+      }
+    }
   }
 
   async interrupt(sessionId: string): Promise<void> {
@@ -376,7 +468,7 @@ export class AgentSessionManager extends EventEmitter<AgentSessionManagerEvents>
 /** One-line, human-readable summary of what a tool call will do. */
 export function summarizeToolInput(input: Record<string, unknown>): string {
   const str = (key: string): string | undefined =>
-    typeof input[key] === 'string' ? (input[key]) : undefined;
+    typeof input[key] === 'string' ? input[key] : undefined;
   const value = str('command') ?? str('file_path') ?? str('path') ?? str('url') ?? str('pattern');
   if (value) return value.length > 400 ? `${value.slice(0, 400)}…` : value;
   const json = JSON.stringify(input);

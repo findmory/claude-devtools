@@ -229,6 +229,15 @@ export const AGENT_RESPOND_PERMISSION = 'agent:respondPermission';
 /** Get current status + pending permission requests for a session */
 export const AGENT_GET_STATE = 'agent:getState';
 
+/** Slash commands for a session's `/` menu */
+export const AGENT_GET_COMMANDS = 'agent:getCommands';
+
+/** Files and folders for a session's `@` menu */
+export const AGENT_SEARCH_FILES = 'agent:searchFiles';
+
+/** Resume the session in the user's terminal */
+export const AGENT_OPEN_IN_TERMINAL = 'agent:openInTerminal';
+
 /** Stop a session's CLI process */
 export const AGENT_CLOSE_SESSION = 'agent:closeSession';
 
