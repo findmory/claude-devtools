@@ -8,7 +8,17 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { useStore } from '@renderer/store';
-import { Bell, BookOpen, FileText, LayoutDashboard, Pin, Search, Settings, X } from 'lucide-react';
+import {
+  Bell,
+  BookOpen,
+  FileText,
+  LayoutDashboard,
+  Loader2,
+  Pin,
+  Search,
+  Settings,
+  X,
+} from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 
 import type { Tab } from '@renderer/types/tabs';
@@ -79,6 +89,17 @@ export const SortableTab = ({
       renameInputRef.current.select();
     }
   }, [isRenaming, tab.label]);
+
+  // Agent activity for this session: working, needs approval, or finished while unseen
+  const agentBadge = useStore((s) => {
+    if (tab.type !== 'session' || !tab.sessionId) return null;
+    const agent = s.agentSessions[tab.sessionId];
+    if (!agent) return null;
+    if (agent.attention === 'approval' || agent.permissions.length > 0) return 'approval';
+    if (agent.status.state === 'running') return 'running';
+    if (agent.attention === 'finished') return 'finished';
+    return null;
+  });
 
   const isPinned = useStore(
     useShallow((s) =>
@@ -154,6 +175,20 @@ export const SortableTab = ({
         <span title="Pinned session">
           <Pin className="size-3 shrink-0 text-blue-400" />
         </span>
+      )}
+      {agentBadge === 'running' && (
+        <span title="Claude is working">
+          <Loader2 className="size-3 shrink-0 animate-spin text-text-secondary" />
+        </span>
+      )}
+      {agentBadge === 'approval' && (
+        <span
+          title="Claude needs your approval"
+          className="size-2 shrink-0 rounded-full bg-amber-400"
+        />
+      )}
+      {agentBadge === 'finished' && (
+        <span title="Claude finished" className="size-2 shrink-0 rounded-full bg-green-400" />
       )}
       {isRenaming ? (
         <input

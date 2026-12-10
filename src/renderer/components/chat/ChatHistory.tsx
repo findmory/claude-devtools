@@ -13,13 +13,16 @@ import { SessionContextPanel } from './SessionContextPanel/index';
 
 /** Pixels from bottom considered "near bottom" for scroll-button visibility and auto-scroll. */
 const SCROLL_THRESHOLD = 300;
+const NO_PENDING_PROMPTS: PendingPrompt[] = [];
 /** Must match the `w-80` (320px) context panel width used in the layout below. */
 const CONTEXT_PANEL_WIDTH_PX = 320;
 
 import { ChatHistoryEmptyState } from './ChatHistoryEmptyState';
 import { ChatHistoryItem } from './ChatHistoryItem';
 import { ChatHistoryLoadingState } from './ChatHistoryLoadingState';
+import { PendingPromptBubble } from './PendingPromptBubble';
 
+import type { PendingPrompt } from '@renderer/store/slices/agentSlice';
 import type { ContextInjection } from '@renderer/types/contextInjection';
 
 /**
@@ -99,6 +102,24 @@ export const ChatHistory = ({ tabId }: ChatHistoryProps): JSX.Element => {
     sessionPhaseInfo,
     sessionDetail,
   } = tabData;
+
+  // Prompts sent from the composer that haven't reached the JSONL yet
+  const sessionId = sessionDetail?.session?.id;
+  const pendingPrompts = useStore((s) =>
+    sessionId
+      ? (s.agentSessions[sessionId]?.pendingPrompts ?? NO_PENDING_PROMPTS)
+      : NO_PENDING_PROMPTS
+  );
+  const agentReconcilePending = useStore((s) => s.agentReconcilePending);
+
+  // Drop pending bubbles once their user message shows up in the conversation
+  useEffect(() => {
+    if (!sessionId || pendingPrompts.length === 0 || !conversation) return;
+    const userTimes = conversation.items
+      .filter((item) => item.type === 'user')
+      .map((item) => new Date(item.group.timestamp).getTime());
+    agentReconcilePending(sessionId, userTimes);
+  }, [conversation, pendingPrompts, sessionId, agentReconcilePending]);
 
   // State for Context button hover (local state OK - doesn't need per-tab isolation)
   const [isContextButtonHovered, setIsContextButtonHovered] = useState(false);
@@ -180,6 +201,7 @@ export const ChatHistory = ({ tabId }: ChatHistoryProps): JSX.Element => {
 
   // Shared scroll container ref - used by both auto-scroll and navigation coordinator
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
 
   const isSearchActive = searchQuery.trim().length > 0;
   const shouldVirtualize = (conversation?.items.length ?? 0) >= VIRTUALIZATION_THRESHOLD;
@@ -352,18 +374,22 @@ export const ChatHistory = ({ tabId }: ChatHistoryProps): JSX.Element => {
 
   // Scroll-to-bottom button visibility
   const [showScrollButton, setShowScrollButton] = useState(false);
+  // Content arrived while the user was scrolled up
+  const [hasNewActivity, setHasNewActivity] = useState(false);
 
   const checkScrollButton = useCallback(() => {
     const container = scrollContainerRef.current;
     if (!container) return;
     const { scrollTop, scrollHeight, clientHeight } = container;
-    setShowScrollButton(!isNearBottom(scrollTop, scrollHeight, clientHeight, SCROLL_THRESHOLD));
+    const away = !isNearBottom(scrollTop, scrollHeight, clientHeight, SCROLL_THRESHOLD);
+    setShowScrollButton(away);
+    if (!away) setHasNewActivity(false);
   }, []);
 
   // Auto-follow when conversation updates, but only if the user was already near bottom.
   // This preserves manual reading position when the user scrolls up.
   // Disabled during navigation to prevent conflicts with deep-link/search scrolling.
-  const { scrollToBottom } = useAutoScrollBottom([conversation], {
+  const { scrollToBottom, getIsAtBottom } = useAutoScrollBottom([conversation, pendingPrompts], {
     threshold: SCROLL_THRESHOLD,
     smoothDuration: 300,
     autoBehavior: 'auto',
@@ -372,10 +398,26 @@ export const ChatHistory = ({ tabId }: ChatHistoryProps): JSX.Element => {
     resetKey: effectiveTabId,
   });
 
-  // Re-check button visibility whenever conversation updates
+  // Re-check button visibility whenever conversation updates; flag new activity if scrolled up
   useEffect(() => {
     checkScrollButton();
-  }, [conversation, checkScrollButton]);
+    if (!getIsAtBottom()) setHasNewActivity(true);
+  }, [conversation, pendingPrompts, checkScrollButton, getIsAtBottom]);
+
+  // Keep the chat pinned to the bottom when its size changes without new content
+  // (composer growing, permission cards appearing, panels opening).
+  useEffect(() => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+    const content = contentRef.current;
+    const observer = new ResizeObserver(() => {
+      if (shouldDisableAutoScroll || !getIsAtBottom()) return;
+      container.scrollTop = container.scrollHeight - container.clientHeight;
+    });
+    observer.observe(container);
+    if (content) observer.observe(content);
+    return () => observer.disconnect();
+  }, [conversation, shouldDisableAutoScroll, getIsAtBottom]);
 
   // Listen for session-refresh-scroll-bottom events (from Ctrl+R / refresh button)
   useEffect(() => {
@@ -787,8 +829,13 @@ export const ChatHistory = ({ tabId }: ChatHistoryProps): JSX.Element => {
             </div>
           )}
           <div
-            className="mx-auto max-w-5xl px-6 py-8"
-            style={{ marginTop: allContextInjections.length > 0 ? '-2rem' : 0 }}
+            ref={contentRef}
+            className="mx-auto max-w-5xl px-6 pt-8"
+            style={{
+              marginTop: allContextInjections.length > 0 ? '-2rem' : 0,
+              // Leave room for the composer's floating cards (see PromptComposer)
+              paddingBottom: 'calc(2rem + var(--composer-overlay, 0px))',
+            }}
           >
             <div className="space-y-8">
               {shouldVirtualize ? (
@@ -847,6 +894,9 @@ export const ChatHistory = ({ tabId }: ChatHistoryProps): JSX.Element => {
                   />
                 ))
               )}
+              {pendingPrompts.map((p) => (
+                <PendingPromptBubble key={p.id} text={p.text} imageUrls={p.imageUrls} />
+              ))}
             </div>
           </div>
         </div>
@@ -857,9 +907,11 @@ export const ChatHistory = ({ tabId }: ChatHistoryProps): JSX.Element => {
             onClick={() => {
               scrollToBottom('smooth');
               setShowScrollButton(false);
+              setHasNewActivity(false);
             }}
-            className="absolute bottom-5 z-20 flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs shadow-lg transition-[right] duration-200"
+            className="absolute z-20 flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs shadow-lg transition-[right] duration-200"
             style={{
+              bottom: 'calc(1.25rem + var(--composer-overlay, 0px))',
               right:
                 isContextPanelVisible && allContextInjections.length > 0
                   ? `calc(${CONTEXT_PANEL_WIDTH_PX}px + 1rem)`
@@ -870,8 +922,9 @@ export const ChatHistory = ({ tabId }: ChatHistoryProps): JSX.Element => {
             }}
             title="Scroll to bottom"
           >
+            {hasNewActivity && <span className="size-1.5 rounded-full bg-blue-400" />}
             <ChevronsDown className="size-3.5" />
-            <span>Bottom</span>
+            <span>{hasNewActivity ? 'New activity' : 'Bottom'}</span>
           </button>
         )}
 

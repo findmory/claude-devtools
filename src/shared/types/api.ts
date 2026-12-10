@@ -343,6 +343,246 @@ export interface HttpServerAPI {
 }
 
 // =============================================================================
+// Agent API (POC, Electron local mode only): send prompts to a session
+// =============================================================================
+
+/** Image pasted or dropped into the composer (base64, no data: prefix) */
+export interface AgentImageAttachment {
+  mediaType: 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp';
+  data: string;
+}
+
+/** What the composer sends: text (may contain /commands and @mentions) plus images */
+export interface AgentPromptInput {
+  text: string;
+  images?: AgentImageAttachment[];
+}
+
+/** A slash command offered in the composer's `/` menu */
+export interface AgentCommand {
+  name: string;
+  description: string;
+  argumentHint?: string;
+  aliases?: string[];
+  /** Claude Code's own command (vs. a skill, custom, plugin or MCP command) */
+  builtin: boolean;
+  /** Does not work from the app; offered as "Open in Terminal" */
+  terminalOnly: boolean;
+}
+
+/** A file or folder offered in the composer's `@` menu (path relative to the session cwd) */
+export interface AgentFileMatch {
+  path: string;
+  isDir: boolean;
+}
+
+/** Claude Code permission modes (same values as the CLI) */
+export type AgentPermissionMode =
+  | 'default'
+  | 'acceptEdits'
+  | 'plan'
+  | 'auto'
+  | 'dontAsk'
+  | 'bypassPermissions';
+
+export interface AgentSessionStatus {
+  sessionId: string;
+  /** running: a prompt is being processed; idle: waiting for input */
+  state: 'idle' | 'running' | 'error';
+  error?: string;
+  /** The session is open in another Claude Code process (e.g. a terminal); the app must not drive it */
+  runningElsewhere?: boolean;
+  /** Mode in effect, or the one the next start will use */
+  permissionMode?: AgentPermissionMode;
+  /** Model in use (a full ID once the CLI reports it, otherwise the chosen alias) */
+  model?: string;
+}
+
+interface AgentRequestBase {
+  requestId: string;
+  sessionId: string;
+  /** Short sentence for notifications and the card header */
+  title: string;
+}
+
+/** Claude wants to use a tool that is not already allowed */
+export interface AgentToolPermissionRequest extends AgentRequestBase {
+  kind: 'tool';
+  toolName: string;
+  description?: string;
+  /** One-line summary of the tool input (command, file path, ...) */
+  detail: string;
+  /** What "Always allow" saves, or undefined when it is not offered */
+  alwaysAllowLabel?: string;
+  /** Do not preselect or focus Allow */
+  defaultToNo: boolean;
+}
+
+export interface AgentQuestionOption {
+  label: string;
+  description: string;
+  preview?: string;
+}
+
+export interface AgentQuestion {
+  question: string;
+  header: string;
+  multiSelect: boolean;
+  options: AgentQuestionOption[];
+}
+
+/** Claude asks multiple-choice questions (AskUserQuestion) */
+export interface AgentQuestionRequest extends AgentRequestBase {
+  kind: 'question';
+  questions: AgentQuestion[];
+}
+
+/** Claude finished planning and asks to leave plan mode (ExitPlanMode) */
+export interface AgentPlanRequest extends AgentRequestBase {
+  kind: 'plan';
+  /** Markdown */
+  plan: string;
+}
+
+export type AgentPermissionRequest =
+  | AgentToolPermissionRequest
+  | AgentQuestionRequest
+  | AgentPlanRequest;
+
+/** The user's answer to an AgentPermissionRequest */
+export type AgentPermissionDecision =
+  /** Tool: allow, and with `always` also save the CLI's suggested rule */
+  | { type: 'allow'; always?: boolean }
+  /** Any request: refuse. Without a message Claude stops; with one it continues with the note. */
+  | { type: 'deny'; message?: string }
+  /** Question: question text → chosen label(s), comma-separated for multi-select */
+  | { type: 'answer'; answers: Record<string, string> }
+  /** Plan: approve and continue in this mode */
+  | { type: 'approvePlan'; mode: 'default' | 'acceptEdits' };
+
+export interface AgentModel {
+  /** Value for setModel, e.g. an alias such as "opus" */
+  value: string;
+  /** Full model ID the value resolves to, when known */
+  resolvedModel?: string;
+  displayName: string;
+  description: string;
+}
+
+export interface AgentMcpServer {
+  name: string;
+  status: 'connected' | 'failed' | 'needs-auth' | 'pending' | 'disabled';
+  error?: string;
+  scope?: string;
+  toolCount: number;
+}
+
+// -----------------------------------------------------------------------------
+// Plugin panes: panels Claude Code plugins open (e.g. /git), drawn by the app as
+// a remote surface. The CLI sends element trees; the app sends clicks and input.
+// -----------------------------------------------------------------------------
+
+/** Names the plugin closure behind a Button, Input or Select */
+export interface PluginUiPress {
+  plugin: string;
+  handle: number;
+}
+
+/** One element of a plugin's tree (Box, Text, Button, Svg, ...). Strings are text. */
+export interface PluginUiNode {
+  type: string;
+  props?: Record<string, unknown>;
+  children?: (PluginUiNode | string)[];
+  press?: PluginUiPress;
+}
+
+export interface PluginPane {
+  id: string;
+  title: string;
+  plugin: string;
+}
+
+/** The panes a session's plugins have open, and which one is shown */
+export interface PluginPanesState {
+  sessionId: string;
+  panes: PluginPane[];
+  shownId: string | null;
+}
+
+/** A person's action on an element of a pane */
+export type PluginUiAction =
+  | { type: 'press'; press: PluginUiPress; key?: string }
+  | {
+      type: 'input';
+      press: PluginUiPress;
+      key?: string;
+      kind: 'change' | 'submit';
+      value: string;
+    }
+  | { type: 'select'; press: PluginUiPress; key?: string; value: string };
+
+export interface AgentAPI {
+  sendPrompt: (sessionId: string, cwd: string, input: AgentPromptInput) => Promise<void>;
+  /** Slash commands available in this session's working directory */
+  getCommands: (sessionId: string, cwd: string) => Promise<AgentCommand[]>;
+  /** Files and folders under cwd matching the query, best first */
+  searchFiles: (cwd: string, query: string) => Promise<AgentFileMatch[]>;
+  /** Hand the session to `claude --resume` in the user's terminal, optionally running a prompt */
+  openInTerminal: (sessionId: string, cwd: string, prompt?: string) => Promise<void>;
+  interrupt: (sessionId: string) => Promise<void>;
+  respondPermission: (requestId: string, decision: AgentPermissionDecision) => Promise<void>;
+  /** Change the mode now, or for the next start when no process is running. Returns the mode in effect. */
+  setPermissionMode: (
+    sessionId: string,
+    cwd: string,
+    mode: AgentPermissionMode
+  ) => Promise<AgentPermissionMode>;
+  getModels: (sessionId: string, cwd: string) => Promise<AgentModel[]>;
+  /** Switch model; null returns to the default */
+  setModel: (sessionId: string, cwd: string, model: string | null) => Promise<void>;
+  /** MCP servers of the session's process (starts it if needed) */
+  getMcpServers: (sessionId: string, cwd: string) => Promise<AgentMcpServer[]>;
+  toggleMcpServer: (
+    sessionId: string,
+    cwd: string,
+    name: string,
+    enabled: boolean
+  ) => Promise<void>;
+  reconnectMcpServer: (sessionId: string, cwd: string, name: string) => Promise<void>;
+  getState: (
+    sessionId: string,
+    cwd?: string
+  ) => Promise<{
+    status: AgentSessionStatus;
+    permissions: AgentPermissionRequest[];
+    pluginPanes: PluginPanesState;
+  }>;
+  /** The element tree of a plugin pane, or null when it cannot be drawn */
+  renderPluginPane: (
+    sessionId: string,
+    paneId: string,
+    columns: number
+  ) => Promise<PluginUiNode | null>;
+  /** Send a click, typing or a pick to the plugin that drew the element */
+  pluginAction: (sessionId: string, paneId: string, action: PluginUiAction) => Promise<void>;
+  showPluginPane: (sessionId: string, paneId: string) => Promise<void>;
+  closePluginPane: (sessionId: string, paneId: string) => Promise<void>;
+  onPluginPanes: (callback: (state: PluginPanesState) => void) => () => void;
+  /** A plugin redrew: refetch the session's pane trees */
+  onPluginInvalidate: (callback: (data: { sessionId: string }) => void) => () => void;
+  onStatus: (callback: (status: AgentSessionStatus) => void) => () => void;
+  onPermission: (callback: (request: AgentPermissionRequest) => void) => () => void;
+  onPermissionResolved: (
+    callback: (data: { sessionId: string; requestId: string }) => void
+  ) => () => void;
+  /** Stop the session's CLI process (e.g. when its last tab closes) */
+  closeSession: (sessionId: string) => Promise<void>;
+  /** Show a native notification; clicking it emits onFocusSession */
+  notify: (sessionId: string, title: string, body: string) => Promise<void>;
+  onFocusSession: (callback: (sessionId: string) => void) => () => void;
+}
+
+// =============================================================================
 // Main Electron API
 // =============================================================================
 
@@ -478,6 +718,9 @@ export interface ElectronAPI {
 
   // Memory API — per-project Claude memory viewer
   memory: MemoryAPI;
+
+  /** Send prompts to sessions (Electron only; undefined in browser/HTTP mode) */
+  agent?: AgentAPI;
 }
 
 // =============================================================================

@@ -212,3 +212,82 @@ export const MEMORY_CHANGED = 'memory:changed';
 
 /** Find sessions whose IDs contain a given hex fragment */
 export const FIND_SESSIONS_BY_PARTIAL_ID = 'find-sessions-by-partial-id';
+
+// =============================================================================
+// Agent (POC): send prompts to a session via the Claude Agent SDK
+// =============================================================================
+
+/** Send a prompt to a session (resumes it on first use) */
+export const AGENT_SEND_PROMPT = 'agent:sendPrompt';
+
+/** Interrupt the running turn */
+export const AGENT_INTERRUPT = 'agent:interrupt';
+
+/** Answer a pending permission request */
+export const AGENT_RESPOND_PERMISSION = 'agent:respondPermission';
+
+/** Get current status + pending permission requests for a session */
+export const AGENT_GET_STATE = 'agent:getState';
+
+/** Slash commands for a session's `/` menu */
+export const AGENT_GET_COMMANDS = 'agent:getCommands';
+
+/** Files and folders for a session's `@` menu */
+export const AGENT_SEARCH_FILES = 'agent:searchFiles';
+
+/** Resume the session in the user's terminal */
+export const AGENT_OPEN_IN_TERMINAL = 'agent:openInTerminal';
+
+/** Change a session's permission mode */
+export const AGENT_SET_PERMISSION_MODE = 'agent:setPermissionMode';
+
+/** Models for the model picker */
+export const AGENT_GET_MODELS = 'agent:getModels';
+
+/** Switch a session's model */
+export const AGENT_SET_MODEL = 'agent:setModel';
+
+/** MCP server status of a session's process */
+export const AGENT_GET_MCP_SERVERS = 'agent:getMcpServers';
+
+/** Enable or disable an MCP server */
+export const AGENT_TOGGLE_MCP_SERVER = 'agent:toggleMcpServer';
+
+/** Reconnect an MCP server */
+export const AGENT_RECONNECT_MCP_SERVER = 'agent:reconnectMcpServer';
+
+/** Stop a session's CLI process */
+export const AGENT_CLOSE_SESSION = 'agent:closeSession';
+
+/** Show a native notification for a session */
+export const AGENT_NOTIFY = 'agent:notify';
+
+/** Notification clicked: focus this session's tab (main → renderer) */
+export const AGENT_FOCUS_SESSION = 'agent:focusSession';
+
+/** Status change event (main → renderer) */
+export const AGENT_STATUS = 'agent:status';
+
+/** Permission request event (main → renderer) */
+export const AGENT_PERMISSION = 'agent:permission';
+
+/** Permission request resolved/cancelled event (main → renderer) */
+export const AGENT_PERMISSION_RESOLVED = 'agent:permissionResolved';
+
+/** Element tree of a plugin pane (e.g. /git) */
+export const AGENT_RENDER_PLUGIN_PANE = 'agent:renderPluginPane';
+
+/** Click, typing or pick on a plugin pane element */
+export const AGENT_PLUGIN_ACTION = 'agent:pluginAction';
+
+/** Switch the shown plugin pane */
+export const AGENT_SHOW_PLUGIN_PANE = 'agent:showPluginPane';
+
+/** Close a plugin pane */
+export const AGENT_CLOSE_PLUGIN_PANE = 'agent:closePluginPane';
+
+/** Event: a session's plugin pane roster changed */
+export const AGENT_PLUGIN_PANES = 'agent:pluginPanes';
+
+/** Event: a plugin redrew; refetch pane trees */
+export const AGENT_PLUGIN_INVALIDATE = 'agent:pluginInvalidate';

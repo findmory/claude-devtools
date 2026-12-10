@@ -2,6 +2,31 @@ import { WINDOW_ZOOM_FACTOR_CHANGED_CHANNEL } from '@shared/constants';
 import { contextBridge, ipcRenderer } from 'electron';
 
 import {
+  AGENT_CLOSE_PLUGIN_PANE,
+  AGENT_CLOSE_SESSION,
+  AGENT_FOCUS_SESSION,
+  AGENT_GET_COMMANDS,
+  AGENT_GET_MCP_SERVERS,
+  AGENT_GET_MODELS,
+  AGENT_GET_STATE,
+  AGENT_INTERRUPT,
+  AGENT_NOTIFY,
+  AGENT_OPEN_IN_TERMINAL,
+  AGENT_PERMISSION,
+  AGENT_PERMISSION_RESOLVED,
+  AGENT_PLUGIN_ACTION,
+  AGENT_PLUGIN_INVALIDATE,
+  AGENT_PLUGIN_PANES,
+  AGENT_RECONNECT_MCP_SERVER,
+  AGENT_RENDER_PLUGIN_PANE,
+  AGENT_RESPOND_PERMISSION,
+  AGENT_SEARCH_FILES,
+  AGENT_SEND_PROMPT,
+  AGENT_SET_MODEL,
+  AGENT_SET_PERMISSION_MODE,
+  AGENT_SHOW_PLUGIN_PANE,
+  AGENT_STATUS,
+  AGENT_TOGGLE_MCP_SERVER,
   APP_RELAUNCH,
   CONTEXT_CHANGED,
   CONTEXT_GET_ACTIVE,
@@ -66,6 +91,15 @@ import {
 } from './constants/ipcChannels';
 
 import type {
+  AgentCommand,
+  AgentFileMatch,
+  AgentMcpServer,
+  AgentModel,
+  AgentPermissionDecision,
+  AgentPermissionMode,
+  AgentPermissionRequest,
+  AgentPromptInput,
+  AgentSessionStatus,
   AppConfig,
   ClaudeRootFolderSelection,
   ClaudeRootInfo,
@@ -78,6 +112,9 @@ import type {
   NotificationTrigger,
   OpenTarget,
   OpenTargetId,
+  PluginPanesState,
+  PluginUiAction,
+  PluginUiNode,
   SessionsByIdsOptions,
   SessionsPaginationOptions,
   SshConfigHostEntry,
@@ -522,6 +559,141 @@ const electronAPI: ElectronAPI = {
       ipcRenderer.on(MEMORY_CHANGED, listener);
       return (): void => {
         ipcRenderer.removeListener(MEMORY_CHANGED, listener);
+      };
+    },
+  },
+
+  // Agent API (POC): send prompts to a session via the Claude Agent SDK
+  agent: {
+    sendPrompt: async (sessionId: string, cwd: string, input: AgentPromptInput): Promise<void> => {
+      await invokeIpcWithResult<void>(AGENT_SEND_PROMPT, sessionId, cwd, input);
+    },
+    getCommands: (sessionId: string, cwd: string): Promise<AgentCommand[]> =>
+      invokeIpcWithResult<AgentCommand[]>(AGENT_GET_COMMANDS, sessionId, cwd),
+    searchFiles: (cwd: string, query: string): Promise<AgentFileMatch[]> =>
+      invokeIpcWithResult<AgentFileMatch[]>(AGENT_SEARCH_FILES, cwd, query),
+    openInTerminal: async (sessionId: string, cwd: string, prompt?: string): Promise<void> => {
+      await invokeIpcWithResult<void>(AGENT_OPEN_IN_TERMINAL, sessionId, cwd, prompt);
+    },
+    interrupt: async (sessionId: string): Promise<void> => {
+      await invokeIpcWithResult<void>(AGENT_INTERRUPT, sessionId);
+    },
+    respondPermission: async (
+      requestId: string,
+      decision: AgentPermissionDecision
+    ): Promise<void> => {
+      await invokeIpcWithResult<void>(AGENT_RESPOND_PERMISSION, requestId, decision);
+    },
+    setPermissionMode: (
+      sessionId: string,
+      cwd: string,
+      mode: AgentPermissionMode
+    ): Promise<AgentPermissionMode> =>
+      invokeIpcWithResult<AgentPermissionMode>(AGENT_SET_PERMISSION_MODE, sessionId, cwd, mode),
+    getModels: (sessionId: string, cwd: string): Promise<AgentModel[]> =>
+      invokeIpcWithResult<AgentModel[]>(AGENT_GET_MODELS, sessionId, cwd),
+    setModel: async (sessionId: string, cwd: string, model: string | null): Promise<void> => {
+      await invokeIpcWithResult<void>(AGENT_SET_MODEL, sessionId, cwd, model);
+    },
+    getMcpServers: (sessionId: string, cwd: string): Promise<AgentMcpServer[]> =>
+      invokeIpcWithResult<AgentMcpServer[]>(AGENT_GET_MCP_SERVERS, sessionId, cwd),
+    toggleMcpServer: async (
+      sessionId: string,
+      cwd: string,
+      name: string,
+      enabled: boolean
+    ): Promise<void> => {
+      await invokeIpcWithResult<void>(AGENT_TOGGLE_MCP_SERVER, sessionId, cwd, name, enabled);
+    },
+    reconnectMcpServer: async (sessionId: string, cwd: string, name: string): Promise<void> => {
+      await invokeIpcWithResult<void>(AGENT_RECONNECT_MCP_SERVER, sessionId, cwd, name);
+    },
+    getState: async (sessionId: string, cwd?: string) =>
+      invokeIpcWithResult<{
+        status: AgentSessionStatus;
+        permissions: AgentPermissionRequest[];
+        pluginPanes: PluginPanesState;
+      }>(AGENT_GET_STATE, sessionId, cwd),
+    renderPluginPane: (
+      sessionId: string,
+      paneId: string,
+      columns: number
+    ): Promise<PluginUiNode | null> =>
+      invokeIpcWithResult<PluginUiNode | null>(
+        AGENT_RENDER_PLUGIN_PANE,
+        sessionId,
+        paneId,
+        columns
+      ),
+    pluginAction: async (
+      sessionId: string,
+      paneId: string,
+      action: PluginUiAction
+    ): Promise<void> => {
+      await invokeIpcWithResult<void>(AGENT_PLUGIN_ACTION, sessionId, paneId, action);
+    },
+    showPluginPane: async (sessionId: string, paneId: string): Promise<void> => {
+      await invokeIpcWithResult<void>(AGENT_SHOW_PLUGIN_PANE, sessionId, paneId);
+    },
+    closePluginPane: async (sessionId: string, paneId: string): Promise<void> => {
+      await invokeIpcWithResult<void>(AGENT_CLOSE_PLUGIN_PANE, sessionId, paneId);
+    },
+    onPluginPanes: (callback: (state: PluginPanesState) => void): (() => void) => {
+      const listener = (_e: Electron.IpcRendererEvent, state: PluginPanesState): void =>
+        callback(state);
+      ipcRenderer.on(AGENT_PLUGIN_PANES, listener);
+      return (): void => {
+        ipcRenderer.removeListener(AGENT_PLUGIN_PANES, listener);
+      };
+    },
+    onPluginInvalidate: (callback: (data: { sessionId: string }) => void): (() => void) => {
+      const listener = (_e: Electron.IpcRendererEvent, data: { sessionId: string }): void =>
+        callback(data);
+      ipcRenderer.on(AGENT_PLUGIN_INVALIDATE, listener);
+      return (): void => {
+        ipcRenderer.removeListener(AGENT_PLUGIN_INVALIDATE, listener);
+      };
+    },
+    onStatus: (callback: (status: AgentSessionStatus) => void): (() => void) => {
+      const listener = (_e: Electron.IpcRendererEvent, status: AgentSessionStatus): void =>
+        callback(status);
+      ipcRenderer.on(AGENT_STATUS, listener);
+      return (): void => {
+        ipcRenderer.removeListener(AGENT_STATUS, listener);
+      };
+    },
+    onPermission: (callback: (request: AgentPermissionRequest) => void): (() => void) => {
+      const listener = (_e: Electron.IpcRendererEvent, request: AgentPermissionRequest): void =>
+        callback(request);
+      ipcRenderer.on(AGENT_PERMISSION, listener);
+      return (): void => {
+        ipcRenderer.removeListener(AGENT_PERMISSION, listener);
+      };
+    },
+    onPermissionResolved: (
+      callback: (data: { sessionId: string; requestId: string }) => void
+    ): (() => void) => {
+      const listener = (
+        _e: Electron.IpcRendererEvent,
+        data: { sessionId: string; requestId: string }
+      ): void => callback(data);
+      ipcRenderer.on(AGENT_PERMISSION_RESOLVED, listener);
+      return (): void => {
+        ipcRenderer.removeListener(AGENT_PERMISSION_RESOLVED, listener);
+      };
+    },
+    closeSession: async (sessionId: string): Promise<void> => {
+      await invokeIpcWithResult<void>(AGENT_CLOSE_SESSION, sessionId);
+    },
+    notify: async (sessionId: string, title: string, body: string): Promise<void> => {
+      await invokeIpcWithResult<void>(AGENT_NOTIFY, sessionId, title, body);
+    },
+    onFocusSession: (callback: (sessionId: string) => void): (() => void) => {
+      const listener = (_e: Electron.IpcRendererEvent, sessionId: string): void =>
+        callback(sessionId);
+      ipcRenderer.on(AGENT_FOCUS_SESSION, listener);
+      return (): void => {
+        ipcRenderer.removeListener(AGENT_FOCUS_SESSION, listener);
       };
     },
   },
