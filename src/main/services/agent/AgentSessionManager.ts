@@ -164,6 +164,8 @@ export interface AgentSessionManagerDeps {
   isDirectory?: (path: string) => boolean;
   /** Mode and model a new process in cwd would start with (injectable for tests) */
   readDefaults?: (cwd: string) => SettingsDefaults;
+  /** Mode the user picked in the app's settings; overrides Claude Code's defaultMode when set */
+  appDefaultMode?: () => AgentPermissionMode | undefined;
 }
 
 /** Async queue that feeds user messages into a streaming SDK query. */
@@ -289,6 +291,7 @@ export class AgentSessionManager extends EventEmitter<AgentSessionManagerEvents>
         deps.isDirectory ??
         ((p: string) => statSync(p, { throwIfNoEntry: false })?.isDirectory() ?? false),
       readDefaults: deps.readDefaults ?? ((cwd: string) => readSettingsDefaults(cwd)),
+      appDefaultMode: deps.appDefaultMode ?? (() => undefined),
     };
   }
 
@@ -568,12 +571,25 @@ export class AgentSessionManager extends EventEmitter<AgentSessionManagerEvents>
     }
   }
 
-  private safeDefaults(cwd: string): SettingsDefaults {
+  /** The app setting for mode, or undefined when it follows Claude Code's settings. */
+  private appMode(): AgentPermissionMode | undefined {
     try {
-      return this.deps.readDefaults(cwd);
+      const mode = this.deps.appDefaultMode();
+      return mode && SETTABLE_MODES.has(mode) ? mode : undefined;
     } catch {
-      return {};
+      return undefined;
     }
+  }
+
+  private safeDefaults(cwd: string): SettingsDefaults {
+    let defaults: SettingsDefaults = {};
+    try {
+      defaults = this.deps.readDefaults(cwd);
+    } catch {
+      // unreadable settings: CLI defaults
+    }
+    const mode = this.appMode();
+    return mode ? { ...defaults, permissionMode: mode } : defaults;
   }
 
   private updatePrefs(sessionId: string, changes: SessionPrefs): void {
@@ -653,6 +669,8 @@ export class AgentSessionManager extends EventEmitter<AgentSessionManagerEvents>
     const input = new InputQueue();
     this.rememberCwd(sessionId, cwd);
     const prefs = this.prefs.get(sessionId);
+    // A mode picked for this session wins, then the app setting, then the CLI's own default.
+    const mode = prefs?.mode ?? this.appMode();
 
     const canUseTool: CanUseTool = (toolName, toolInput, options) =>
       new Promise<PermissionResult>((resolve) => {
@@ -685,7 +703,7 @@ export class AgentSessionManager extends EventEmitter<AgentSessionManagerEvents>
         resume: sessionId,
         ...(executable ? { pathToClaudeCodeExecutable: executable } : {}),
         // Without an explicit mode the CLI starts in the user's permissions.defaultMode.
-        ...(prefs?.mode && SETTABLE_MODES.has(prefs.mode) ? { permissionMode: prefs.mode } : {}),
+        ...(mode && SETTABLE_MODES.has(mode) ? { permissionMode: mode } : {}),
         ...(prefs?.model ? { model: prefs.model } : {}),
         // Anything not already allowed is asked through canUseTool.
         canUseTool,
@@ -705,7 +723,7 @@ export class AgentSessionManager extends EventEmitter<AgentSessionManagerEvents>
       interrupted: false,
       authError: false,
       idleTimer: null,
-      permissionMode: prefs?.mode,
+      permissionMode: mode,
       model: prefs?.model ?? undefined,
       surface: getSurfaceRequester(q),
       surfaceReady: Promise.resolve(),

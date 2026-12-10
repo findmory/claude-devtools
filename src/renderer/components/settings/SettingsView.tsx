@@ -130,6 +130,7 @@ export const SettingsView = (): React.JSX.Element | null => {
               onDisplayToggle={handlers.handleDisplayToggle}
               onExpandToolsChange={handlers.handleExpandToolsChange}
               onThemeChange={handlers.handleThemeChange}
+              onDefaultPermissionModeChange={handlers.handleDefaultPermissionModeChange}
             />
           )}
 

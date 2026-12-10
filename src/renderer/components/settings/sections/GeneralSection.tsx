@@ -8,6 +8,7 @@ import { api, isElectronMode } from '@renderer/api';
 import { confirm } from '@renderer/components/common/ConfirmDialog';
 import { useStore } from '@renderer/store';
 import { getFullResetState } from '@renderer/store/utils/stateResetHelpers';
+import { MODE_LABELS } from '@renderer/utils/agentModes';
 import { Check, Copy, FolderOpen, Laptop, Loader2, RotateCcw } from 'lucide-react';
 
 import {
@@ -23,6 +24,18 @@ import type { ClaudeRootInfo, WslClaudeRootCandidate } from '@shared/types';
 import type { HttpServerStatus } from '@shared/types/api';
 import type { AppConfig } from '@shared/types/notifications';
 
+// Mode new sessions start in. Labels match the composer's mode menu.
+const PERMISSION_MODE_OPTIONS: readonly {
+  value: SafeConfig['general']['defaultPermissionMode'];
+  label: string;
+}[] = [
+  { value: 'settings', label: 'From Claude Code settings' },
+  { value: 'default', label: MODE_LABELS.default },
+  { value: 'acceptEdits', label: MODE_LABELS.acceptEdits },
+  { value: 'plan', label: MODE_LABELS.plan },
+  { value: 'auto', label: MODE_LABELS.auto },
+];
+
 // Theme options
 const THEME_OPTIONS = [
   { value: 'dark', label: 'Dark' },
@@ -37,6 +50,9 @@ interface GeneralSectionProps {
   readonly onDisplayToggle: (key: keyof AppConfig['display'], value: boolean) => void;
   readonly onExpandToolsChange: (tools: string[]) => void;
   readonly onThemeChange: (value: 'dark' | 'light' | 'system') => void;
+  readonly onDefaultPermissionModeChange: (
+    value: SafeConfig['general']['defaultPermissionMode']
+  ) => void;
 }
 
 export const GeneralSection = ({
@@ -46,6 +62,7 @@ export const GeneralSection = ({
   onDisplayToggle,
   onExpandToolsChange,
   onThemeChange,
+  onDefaultPermissionModeChange,
 }: GeneralSectionProps): React.JSX.Element => {
   const [serverStatus, setServerStatus] = useState<HttpServerStatus>({
     running: false,
@@ -285,6 +302,23 @@ export const GeneralSection = ({
               />
             </SettingRow>
           )}
+        </>
+      )}
+
+      {isElectron && (
+        <>
+          <SettingsSectionHeader title="Sessions" />
+          <SettingRow
+            label="Default permission mode"
+            description="Mode a session starts in when the app runs Claude. You can still switch per session."
+          >
+            <SettingsSelect
+              value={safeConfig.general.defaultPermissionMode}
+              options={PERMISSION_MODE_OPTIONS}
+              onChange={onDefaultPermissionModeChange}
+              disabled={saving}
+            />
+          </SettingRow>
         </>
       )}
 
