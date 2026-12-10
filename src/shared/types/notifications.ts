@@ -277,6 +277,14 @@ export interface AppConfig {
     syntaxHighlighting: boolean;
     /** Whether to keep AI groups expanded after navigating from the Visible Context panel */
     keepContextNavExpanded: boolean;
+    /** Whether text output items inside a Claude response start open */
+    expandOutput?: boolean;
+    /** Whether thinking items start open */
+    expandThinking?: boolean;
+    /** Tool names whose calls start open ('other' covers tools not listed in Settings) */
+    expandTools?: string[];
+    /** Whether subagent items start open */
+    expandSubagents?: boolean;
   };
   /** Session-related settings */
   sessions: {

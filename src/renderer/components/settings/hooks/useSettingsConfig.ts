@@ -48,6 +48,10 @@ export interface SafeConfig {
     compactMode: boolean;
     syntaxHighlighting: boolean;
     keepContextNavExpanded: boolean;
+    expandOutput: boolean;
+    expandThinking: boolean;
+    expandTools: string[];
+    expandSubagents: boolean;
   };
 }
 
@@ -175,6 +179,10 @@ export function useSettingsConfig(): UseSettingsConfigReturn {
         compactMode: displayConfig?.display?.compactMode ?? false,
         syntaxHighlighting: displayConfig?.display?.syntaxHighlighting ?? true,
         keepContextNavExpanded: displayConfig?.display?.keepContextNavExpanded ?? false,
+        expandOutput: displayConfig?.display?.expandOutput ?? false,
+        expandThinking: displayConfig?.display?.expandThinking ?? false,
+        expandTools: displayConfig?.display?.expandTools ?? [],
+        expandSubagents: displayConfig?.display?.expandSubagents ?? false,
       },
     }),
     [displayConfig]

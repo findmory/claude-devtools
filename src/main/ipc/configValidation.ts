@@ -293,6 +293,8 @@ function validateGeneralSection(data: unknown): ValidationSuccess<'general'> | V
   };
 }
 
+const MAX_EXPAND_TOOLS = 100;
+
 function validateDisplaySection(data: unknown): ValidationSuccess<'display'> | ValidationFailure {
   if (!isPlainObject(data)) {
     return { valid: false, error: 'display update must be an object' };
@@ -303,6 +305,10 @@ function validateDisplaySection(data: unknown): ValidationSuccess<'display'> | V
     'compactMode',
     'syntaxHighlighting',
     'keepContextNavExpanded',
+    'expandOutput',
+    'expandThinking',
+    'expandTools',
+    'expandSubagents',
   ];
 
   const result: Partial<DisplayConfig> = {};
@@ -312,11 +318,23 @@ function validateDisplaySection(data: unknown): ValidationSuccess<'display'> | V
       return { valid: false, error: `display.${key} is not a valid setting` };
     }
 
+    if (key === 'expandTools') {
+      const isToolList =
+        Array.isArray(value) &&
+        value.length <= MAX_EXPAND_TOOLS &&
+        value.every((name) => typeof name === 'string' && name.length > 0 && name.length <= 200);
+      if (!isToolList) {
+        return { valid: false, error: 'display.expandTools must be a list of tool names' };
+      }
+      result.expandTools = [...new Set(value as string[])];
+      continue;
+    }
+
     if (typeof value !== 'boolean') {
       return { valid: false, error: `display.${key} must be a boolean` };
     }
 
-    result[key as keyof DisplayConfig] = value;
+    (result as Record<string, boolean>)[key] = value;
   }
 
   return {
