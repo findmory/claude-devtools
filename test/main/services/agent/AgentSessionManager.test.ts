@@ -271,6 +271,18 @@ describe('AgentSessionManager', () => {
     expect(manager.getStatus(SESSION).error).toMatch(/error_max_turns/);
   });
 
+  it('stays running while the CLI reports more queued turns', async () => {
+    await manager.sendPrompt(SESSION, CWD, { text: 'one' });
+    await manager.sendPrompt(SESSION, CWD, { text: 'steer' });
+    fake.calls[0].push({ type: 'result', subtype: 'success', queued_turn_count: 1 });
+    await flush();
+    expect(manager.getStatus(SESSION).state).toBe('running');
+
+    fake.calls[0].push({ type: 'result', subtype: 'success', queued_turn_count: 0 });
+    await flush();
+    expect(manager.getStatus(SESSION).state).toBe('idle');
+  });
+
   it('does not report an interrupt as an error', async () => {
     await manager.sendPrompt(SESSION, CWD, { text: 'long task' });
     await manager.interrupt(SESSION);

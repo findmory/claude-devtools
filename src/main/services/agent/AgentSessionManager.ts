@@ -804,6 +804,9 @@ export class AgentSessionManager extends EventEmitter<AgentSessionManagerEvents>
         if (runner.authError || AUTH_TEXT_RE.test(detail)) error = signInMessage(detail);
         else error = detail ? detail.slice(0, 300) : `Run ended: ${msg.subtype}`;
       }
+      // The CLI already holds more user turns (e.g. a prompt sent mid-turn); it keeps working.
+      const moreQueued = msg.queued_turn_count ?? 0;
+      if (!failed && !runner.interrupted && moreQueued > 0) return;
       patch(runner, { interrupted: false, authError: false });
       this.setState(runner, 'idle', error);
     }
