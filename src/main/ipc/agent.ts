@@ -16,7 +16,11 @@ import {
   SessionRegistry,
 } from '../services/agent';
 
-import type { AgentPromptInput } from '@shared/types/api';
+import type {
+  AgentPermissionDecision,
+  AgentPermissionMode,
+  AgentPromptInput,
+} from '@shared/types/api';
 
 const logger = createLogger('IPC:agent');
 
@@ -29,6 +33,12 @@ const AGENT_CLOSE_SESSION = 'agent:closeSession';
 const AGENT_GET_COMMANDS = 'agent:getCommands';
 const AGENT_SEARCH_FILES = 'agent:searchFiles';
 const AGENT_OPEN_IN_TERMINAL = 'agent:openInTerminal';
+const AGENT_SET_PERMISSION_MODE = 'agent:setPermissionMode';
+const AGENT_GET_MODELS = 'agent:getModels';
+const AGENT_SET_MODEL = 'agent:setModel';
+const AGENT_GET_MCP_SERVERS = 'agent:getMcpServers';
+const AGENT_TOGGLE_MCP_SERVER = 'agent:toggleMcpServer';
+const AGENT_RECONNECT_MCP_SERVER = 'agent:reconnectMcpServer';
 const AGENT_NOTIFY = 'agent:notify';
 const AGENT_STATUS = 'agent:status';
 const AGENT_PERMISSION = 'agent:permission';
@@ -81,6 +91,49 @@ function isPromptInput(value: unknown): value is AgentPromptInput {
   return images === undefined || (Array.isArray(images) && images.length <= 20);
 }
 
+const MAX_ANSWERS = 20;
+
+/** Shape check only; the manager checks that the decision fits the request. */
+export function isPermissionDecision(value: unknown): value is AgentPermissionDecision {
+  if (typeof value !== 'object' || value === null) return false;
+  const d = value as Record<string, unknown>;
+  switch (d.type) {
+    case 'allow':
+      return d.always === undefined || typeof d.always === 'boolean';
+    case 'deny':
+      return d.message === undefined || isString(d.message);
+    case 'approvePlan':
+      return d.mode === 'default' || d.mode === 'acceptEdits';
+    case 'answer': {
+      if (typeof d.answers !== 'object' || d.answers === null || Array.isArray(d.answers)) {
+        return false;
+      }
+      const entries = Object.entries(d.answers as Record<string, unknown>);
+      return entries.length <= MAX_ANSWERS && entries.every(([k, v]) => isString(k) && isString(v));
+    }
+    default:
+      return false;
+  }
+}
+
+const MODES = new Set(['default', 'acceptEdits', 'plan', 'auto', 'dontAsk', 'bypassPermissions']);
+
+function isMode(value: unknown): value is AgentPermissionMode {
+  return typeof value === 'string' && MODES.has(value);
+}
+
+/** Run a manager call for (sessionId, cwd, ...) and wrap the result. */
+async function guarded<T>(label: string, run: () => Promise<T>): Promise<IpcResult<T>> {
+  try {
+    return { success: true, data: await run() };
+  } catch (error) {
+    logger.error(`${label} failed`, error);
+    return fail(error);
+  }
+}
+
+const INVALID: IpcResult<never> = { success: false, error: 'Invalid arguments' };
+
 export function registerAgentHandlers(ipcMain: IpcMain): void {
   registry.start();
 
@@ -106,16 +159,72 @@ export function registerAgentHandlers(ipcMain: IpcMain): void {
     return { success: true };
   });
 
-  ipcMain.handle(AGENT_RESPOND_PERMISSION, (_e, requestId: unknown, allow: unknown): IpcResult => {
-    if (!isString(requestId) || typeof allow !== 'boolean') {
-      return { success: false, error: 'Invalid arguments' };
+  ipcMain.handle(
+    AGENT_RESPOND_PERMISSION,
+    (_e, requestId: unknown, decision: unknown): IpcResult => {
+      if (!isString(requestId) || !isPermissionDecision(decision)) return INVALID;
+      try {
+        manager.respondPermission(requestId, decision);
+        return { success: true };
+      } catch (error) {
+        return fail(error);
+      }
     }
-    manager.respondPermission(requestId, allow);
-    return { success: true };
+  );
+
+  ipcMain.handle(
+    AGENT_SET_PERMISSION_MODE,
+    (_e, sessionId: unknown, cwd: unknown, mode: unknown) => {
+      if (!isString(sessionId) || !isString(cwd) || !isMode(mode)) return INVALID;
+      return guarded('setPermissionMode', () => manager.setPermissionMode(sessionId, cwd, mode));
+    }
+  );
+
+  ipcMain.handle(AGENT_GET_MODELS, (_e, sessionId: unknown, cwd: unknown) => {
+    if (!isString(sessionId) || !isString(cwd)) return INVALID;
+    return guarded('getModels', () => manager.getModels(sessionId, cwd));
   });
 
-  ipcMain.handle(AGENT_GET_STATE, async (_e, sessionId: unknown) => {
-    if (!isString(sessionId)) return { success: false, error: 'Invalid arguments' };
+  ipcMain.handle(AGENT_SET_MODEL, (_e, sessionId: unknown, cwd: unknown, model: unknown) => {
+    if (!isString(sessionId) || !isString(cwd) || (model !== null && !isString(model, 200))) {
+      return INVALID;
+    }
+    return guarded('setModel', () => manager.setModel(sessionId, cwd, model));
+  });
+
+  ipcMain.handle(AGENT_GET_MCP_SERVERS, (_e, sessionId: unknown, cwd: unknown) => {
+    if (!isString(sessionId) || !isString(cwd)) return INVALID;
+    return guarded('getMcpServers', () => manager.getMcpServers(sessionId, cwd));
+  });
+
+  ipcMain.handle(
+    AGENT_TOGGLE_MCP_SERVER,
+    (_e, sessionId: unknown, cwd: unknown, name: unknown, enabled: unknown) => {
+      if (
+        !isString(sessionId) ||
+        !isString(cwd) ||
+        !isString(name, 500) ||
+        typeof enabled !== 'boolean'
+      ) {
+        return INVALID;
+      }
+      return guarded('toggleMcpServer', () =>
+        manager.toggleMcpServer(sessionId, cwd, name, enabled)
+      );
+    }
+  );
+
+  ipcMain.handle(
+    AGENT_RECONNECT_MCP_SERVER,
+    (_e, sessionId: unknown, cwd: unknown, name: unknown) => {
+      if (!isString(sessionId) || !isString(cwd) || !isString(name, 500)) return INVALID;
+      return guarded('reconnectMcpServer', () => manager.reconnectMcpServer(sessionId, cwd, name));
+    }
+  );
+
+  ipcMain.handle(AGENT_GET_STATE, async (_e, sessionId: unknown, cwd: unknown) => {
+    if (!isString(sessionId) || (cwd !== undefined && !isString(cwd))) return INVALID;
+    if (cwd !== undefined) manager.rememberCwd(sessionId, cwd);
     await registry.refresh();
     return {
       success: true,
@@ -213,6 +322,12 @@ export function removeAgentHandlers(ipcMain: IpcMain): void {
   ipcMain.removeHandler(AGENT_GET_COMMANDS);
   ipcMain.removeHandler(AGENT_SEARCH_FILES);
   ipcMain.removeHandler(AGENT_OPEN_IN_TERMINAL);
+  ipcMain.removeHandler(AGENT_SET_PERMISSION_MODE);
+  ipcMain.removeHandler(AGENT_GET_MODELS);
+  ipcMain.removeHandler(AGENT_SET_MODEL);
+  ipcMain.removeHandler(AGENT_GET_MCP_SERVERS);
+  ipcMain.removeHandler(AGENT_TOGGLE_MCP_SERVER);
+  ipcMain.removeHandler(AGENT_RECONNECT_MCP_SERVER);
   ipcMain.removeHandler(AGENT_NOTIFY);
   manager.closeAll();
   registry.stop();

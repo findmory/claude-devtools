@@ -376,6 +376,15 @@ export interface AgentFileMatch {
   isDir: boolean;
 }
 
+/** Claude Code permission modes (same values as the CLI) */
+export type AgentPermissionMode =
+  | 'default'
+  | 'acceptEdits'
+  | 'plan'
+  | 'auto'
+  | 'dontAsk'
+  | 'bypassPermissions';
+
 export interface AgentSessionStatus {
   sessionId: string;
   /** running: a prompt is being processed; idle: waiting for input */
@@ -383,17 +392,89 @@ export interface AgentSessionStatus {
   error?: string;
   /** The session is open in another Claude Code process (e.g. a terminal); the app must not drive it */
   runningElsewhere?: boolean;
+  /** Mode in effect, or the one the next start will use */
+  permissionMode?: AgentPermissionMode;
+  /** Model in use (a full ID once the CLI reports it, otherwise the chosen alias) */
+  model?: string;
 }
 
-export interface AgentPermissionRequest {
+interface AgentRequestBase {
   requestId: string;
   sessionId: string;
-  toolName: string;
-  /** Full prompt sentence, e.g. "Claude wants to write note.txt" */
+  /** Short sentence for notifications and the card header */
   title: string;
+}
+
+/** Claude wants to use a tool that is not already allowed */
+export interface AgentToolPermissionRequest extends AgentRequestBase {
+  kind: 'tool';
+  toolName: string;
   description?: string;
   /** One-line summary of the tool input (command, file path, ...) */
   detail: string;
+  /** What "Always allow" saves, or undefined when it is not offered */
+  alwaysAllowLabel?: string;
+  /** Do not preselect or focus Allow */
+  defaultToNo: boolean;
+}
+
+export interface AgentQuestionOption {
+  label: string;
+  description: string;
+  preview?: string;
+}
+
+export interface AgentQuestion {
+  question: string;
+  header: string;
+  multiSelect: boolean;
+  options: AgentQuestionOption[];
+}
+
+/** Claude asks multiple-choice questions (AskUserQuestion) */
+export interface AgentQuestionRequest extends AgentRequestBase {
+  kind: 'question';
+  questions: AgentQuestion[];
+}
+
+/** Claude finished planning and asks to leave plan mode (ExitPlanMode) */
+export interface AgentPlanRequest extends AgentRequestBase {
+  kind: 'plan';
+  /** Markdown */
+  plan: string;
+}
+
+export type AgentPermissionRequest =
+  | AgentToolPermissionRequest
+  | AgentQuestionRequest
+  | AgentPlanRequest;
+
+/** The user's answer to an AgentPermissionRequest */
+export type AgentPermissionDecision =
+  /** Tool: allow, and with `always` also save the CLI's suggested rule */
+  | { type: 'allow'; always?: boolean }
+  /** Any request: refuse. Without a message Claude stops; with one it continues with the note. */
+  | { type: 'deny'; message?: string }
+  /** Question: question text → chosen label(s), comma-separated for multi-select */
+  | { type: 'answer'; answers: Record<string, string> }
+  /** Plan: approve and continue in this mode */
+  | { type: 'approvePlan'; mode: 'default' | 'acceptEdits' };
+
+export interface AgentModel {
+  /** Value for setModel, e.g. an alias such as "opus" */
+  value: string;
+  /** Full model ID the value resolves to, when known */
+  resolvedModel?: string;
+  displayName: string;
+  description: string;
+}
+
+export interface AgentMcpServer {
+  name: string;
+  status: 'connected' | 'failed' | 'needs-auth' | 'pending' | 'disabled';
+  error?: string;
+  scope?: string;
+  toolCount: number;
 }
 
 export interface AgentAPI {
@@ -405,9 +486,28 @@ export interface AgentAPI {
   /** Hand the session to `claude --resume` in the user's terminal, optionally running a prompt */
   openInTerminal: (sessionId: string, cwd: string, prompt?: string) => Promise<void>;
   interrupt: (sessionId: string) => Promise<void>;
-  respondPermission: (requestId: string, allow: boolean) => Promise<void>;
+  respondPermission: (requestId: string, decision: AgentPermissionDecision) => Promise<void>;
+  /** Change the mode now, or for the next start when no process is running. Returns the mode in effect. */
+  setPermissionMode: (
+    sessionId: string,
+    cwd: string,
+    mode: AgentPermissionMode
+  ) => Promise<AgentPermissionMode>;
+  getModels: (sessionId: string, cwd: string) => Promise<AgentModel[]>;
+  /** Switch model; null returns to the default */
+  setModel: (sessionId: string, cwd: string, model: string | null) => Promise<void>;
+  /** MCP servers of the session's process (starts it if needed) */
+  getMcpServers: (sessionId: string, cwd: string) => Promise<AgentMcpServer[]>;
+  toggleMcpServer: (
+    sessionId: string,
+    cwd: string,
+    name: string,
+    enabled: boolean
+  ) => Promise<void>;
+  reconnectMcpServer: (sessionId: string, cwd: string, name: string) => Promise<void>;
   getState: (
-    sessionId: string
+    sessionId: string,
+    cwd?: string
   ) => Promise<{ status: AgentSessionStatus; permissions: AgentPermissionRequest[] }>;
   onStatus: (callback: (status: AgentSessionStatus) => void) => () => void;
   onPermission: (callback: (request: AgentPermissionRequest) => void) => () => void;

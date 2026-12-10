@@ -150,7 +150,13 @@ export const SessionTabContent = ({
         <SessionTabBody tab={tab} isActive={isActive} />
       </div>
       {canPrompt && tab.sessionId && cwd && (
-        <PromptComposer sessionId={tab.sessionId} cwd={cwd} history={history} isActive={isActive} />
+        <PromptComposer
+          tabId={tab.id}
+          sessionId={tab.sessionId}
+          cwd={cwd}
+          history={history}
+          isActive={isActive}
+        />
       )}
     </div>
   );

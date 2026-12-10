@@ -11,10 +11,13 @@
  * - `/` at the start opens the command menu, `@` opens file and folder search.
  * - Images can be pasted or dropped.
  * - Enter sends, Shift+Enter or Option+Enter adds a line, Esc stops Claude,
- *   Up and Down recall earlier prompts, Ctrl+C clears the input.
+ *   Up and Down recall earlier prompts, Ctrl+C clears the input, Shift+Tab
+ *   cycles the permission mode.
+ * - `/model`, `/mcp`, `/context` and `/resume` without arguments open the
+ *   app's own pickers instead of being sent.
  *
  * Layout rules (to keep the chat from jumping):
- * - Permission cards float above the composer, over the bottom of the chat.
+ * - Permission, question and plan cards (and the model and MCP panels) float above the composer, over the bottom of the chat.
  *   Their height is published as `--composer-overlay` on the session tab root
  *   so the chat can pad its content and keep the last message visible.
  * - Status, Stop and send share one fixed-height row; the composer only grows
@@ -25,6 +28,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 
 import { api } from '@renderer/api';
 import { useStore } from '@renderer/store';
+import { modelLabel, nextPermissionMode } from '@renderer/utils/agentModes';
 import {
   applyCompletion,
   findTrigger,
@@ -33,17 +37,23 @@ import {
   isCaretOnLastLine,
   stepHistory,
 } from '@renderer/utils/composerInput';
-import { ArrowUp, Loader2, MonitorX, ShieldQuestion, Square, X } from 'lucide-react';
+import { ArrowUp, Loader2, MonitorX, Square, X } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 
+import { AgentRequestCard } from './AgentRequestCards';
 import { collectImageFiles, type ComposerImage, readImageFile } from './composerImages';
 import { ComposerMenu } from './ComposerMenu';
+import { McpServersCard } from './McpServersCard';
+import { ModelPickerCard } from './ModelPickerCard';
+import { ModeSwitcher } from './ModeSwitcher';
 import { useComposerMenu } from './useComposerMenu';
 
 import type { AgentSessionState } from '@renderer/store/slices/agentSlice';
-import type { AgentPermissionRequest } from '@shared/types/api';
+import type { AgentPermissionMode } from '@shared/types/api';
 
 interface PromptComposerProps {
+  /** Tab hosting the session (for opening its context panel) */
+  tabId: string;
   sessionId: string;
   /** Working directory the session was recorded in */
   cwd: string;
@@ -68,53 +78,13 @@ function isEditableTarget(target: EventTarget | null): boolean {
   return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
 }
 
-const PermissionCards = ({
-  permissions,
-  onRespond,
-}: Readonly<{
-  permissions: AgentPermissionRequest[];
-  onRespond: (requestId: string, allow: boolean) => void;
-}>): React.JSX.Element => (
-  <>
-    {permissions.map((req) => (
-      <div
-        key={req.requestId}
-        className="rounded-lg border border-border-emphasis bg-surface-raised p-3 text-sm shadow-lg"
-      >
-        <div className="flex items-start gap-2">
-          <ShieldQuestion className="mt-0.5 size-4 shrink-0 text-text-secondary" />
-          <div className="min-w-0 flex-1">
-            <div className="font-medium text-text">{req.title}</div>
-            {req.description && (
-              <div className="mt-0.5 text-xs text-text-secondary">{req.description}</div>
-            )}
-            {req.detail && (
-              <pre className="mt-2 max-h-32 overflow-auto whitespace-pre-wrap break-all rounded bg-surface px-2 py-1 font-mono text-xs text-text-secondary">
-                {req.detail}
-              </pre>
-            )}
-          </div>
-        </div>
-        <div className="mt-3 flex justify-end gap-2">
-          <button
-            onClick={() => onRespond(req.requestId, false)}
-            className="rounded-md border border-border px-3 py-1 text-xs text-text-secondary transition-colors hover:bg-surface hover:text-text"
-          >
-            Deny
-          </button>
-          <button
-            onClick={() => onRespond(req.requestId, true)}
-            className="rounded-md bg-text px-3 py-1 text-xs font-medium text-surface transition-opacity hover:opacity-90"
-          >
-            Allow
-          </button>
-        </div>
-      </div>
-    ))}
-  </>
-);
+/** Commands the app answers with its own UI when typed without arguments. */
+const NATIVE_COMMANDS = new Set(['model', 'mcp', 'context', 'resume']);
+
+type Panel = 'model' | 'mcp' | null;
 
 export const PromptComposer = ({
+  tabId,
   sessionId,
   cwd,
   history,
@@ -128,6 +98,10 @@ export const PromptComposer = ({
     agentInterrupt,
     agentRespondPermission,
     agentOpenInTerminal,
+    agentSetPermissionMode,
+    agentSetModel,
+    openCommandPalette,
+    setContextPanelVisibleForTab,
   } = useStore(
     useShallow((s) => ({
       agentLoadState: s.agentLoadState,
@@ -135,6 +109,10 @@ export const PromptComposer = ({
       agentInterrupt: s.agentInterrupt,
       agentRespondPermission: s.agentRespondPermission,
       agentOpenInTerminal: s.agentOpenInTerminal,
+      agentSetPermissionMode: s.agentSetPermissionMode,
+      agentSetModel: s.agentSetModel,
+      openCommandPalette: s.openCommandPalette,
+      setContextPanelVisibleForTab: s.setContextPanelVisibleForTab,
     }))
   );
 
@@ -148,6 +126,9 @@ export const PromptComposer = ({
   /** Trigger start dismissed with Esc; the menu stays closed until the token changes */
   const [dismissedAt, setDismissedAt] = useState<number | null>(null);
   const [historyIndex, setHistoryIndex] = useState<number | null>(null);
+  const [panel, setPanel] = useState<Panel>(null);
+  /** Modes the CLI refused this session (skipped by Shift+Tab) */
+  const [refusedModes, setRefusedModes] = useState<ReadonlySet<AgentPermissionMode>>(new Set());
   const draftRef = useRef('');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
@@ -156,6 +137,7 @@ export const PromptComposer = ({
   const { permissions, sendError } = session ?? EMPTY_STATE;
   const isRunning = status.state === 'running';
   const runningElsewhere = !!status.runningElsewhere;
+  const permissionMode = status.permissionMode ?? 'default';
 
   const rawTrigger = useMemo(() => findTrigger(text, caret), [text, caret]);
   const isDismissed = dismissedAt !== null && rawTrigger?.start === dismissedAt;
@@ -164,8 +146,8 @@ export const PromptComposer = ({
   const selectedIndex = Math.min(menuIndex, Math.max(menu.items.length - 1, 0));
 
   useEffect(() => {
-    void agentLoadState(sessionId);
-  }, [agentLoadState, sessionId]);
+    void agentLoadState(sessionId, cwd);
+  }, [agentLoadState, sessionId, cwd]);
 
   // New token → start at the top of the menu
   useEffect(() => {
@@ -229,8 +211,33 @@ export const PromptComposer = ({
     setLocalError(null);
   }, [setTextAndCaret]);
 
+  const changeMode = useCallback(
+    async (mode: AgentPermissionMode) => {
+      const ok = await agentSetPermissionMode(sessionId, cwd, mode);
+      if (!ok) setRefusedModes((prev) => new Set(prev).add(mode));
+    },
+    [agentSetPermissionMode, sessionId, cwd]
+  );
+
+  /** Open the app's own UI for a bare native command. Returns false for other commands. */
+  const runNativeCommand = useCallback(
+    (prompt: string): boolean => {
+      const match = /^\/(\S+)$/.exec(prompt.trim());
+      const name = match?.[1];
+      if (!name || !NATIVE_COMMANDS.has(name)) return false;
+      clearInput();
+      if (name === 'model') setPanel('model');
+      else if (name === 'mcp') setPanel('mcp');
+      else if (name === 'context') setContextPanelVisibleForTab(tabId, true);
+      else openCommandPalette();
+      return true;
+    },
+    [clearInput, setContextPanelVisibleForTab, tabId, openCommandPalette]
+  );
+
   const sendText = useCallback(
     async (prompt: string, attachments: ComposerImage[]) => {
+      if (attachments.length === 0 && runNativeCommand(prompt)) return;
       if (
         (!prompt.trim() && attachments.length === 0) ||
         isRunning ||
@@ -252,6 +259,7 @@ export const PromptComposer = ({
       setSending(false);
     },
     [
+      runNativeCommand,
       isRunning,
       sending,
       runningElsewhere,
@@ -370,6 +378,12 @@ export const PromptComposer = ({
       }
     }
 
+    if (e.key === 'Tab' && e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey) {
+      e.preventDefault();
+      void changeMode(nextPermissionMode(permissionMode, refusedModes));
+      return;
+    }
+
     if (e.key === 'Enter') {
       if (e.shiftKey) return; // textarea inserts the newline
       e.preventDefault();
@@ -428,7 +442,7 @@ export const PromptComposer = ({
   const error = localError ?? sendError ?? (isRunning ? undefined : status.error);
   let statusText = error;
   if (isRunning) {
-    statusText = permissions.length > 0 ? 'Waiting for your approval…' : 'Claude is working…';
+    statusText = permissions.length > 0 ? 'Waiting for your answer…' : 'Claude is working…';
   }
   const canSend = (!!text.trim() || images.length > 0) && !sending;
 
@@ -440,12 +454,30 @@ export const PromptComposer = ({
         className="pointer-events-none absolute inset-x-0 bottom-full z-20 px-4 pb-2"
       >
         <div className="pointer-events-auto mx-auto flex max-h-[50vh] max-w-4xl flex-col gap-2 overflow-y-auto">
-          <PermissionCards
-            permissions={permissions}
-            onRespond={(requestId, allow) =>
-              void agentRespondPermission(sessionId, requestId, allow)
-            }
-          />
+          {panel === 'model' && (
+            <ModelPickerCard
+              sessionId={sessionId}
+              cwd={cwd}
+              current={status.model}
+              onPick={(model) => {
+                setPanel(null);
+                void agentSetModel(sessionId, cwd, model);
+              }}
+              onClose={() => setPanel(null)}
+            />
+          )}
+          {panel === 'mcp' && (
+            <McpServersCard sessionId={sessionId} cwd={cwd} onClose={() => setPanel(null)} />
+          )}
+          {permissions.map((request) => (
+            <AgentRequestCard
+              key={request.requestId}
+              request={request}
+              onRespond={(decision) =>
+                void agentRespondPermission(sessionId, request.requestId, decision)
+              }
+            />
+          ))}
         </div>
       </div>
 
@@ -560,10 +592,23 @@ export const PromptComposer = ({
         {/* Fixed-height status row: never changes the composer's height */}
         <div className="flex h-4 items-center gap-2 px-1 text-xs">
           {isRunning && <Loader2 className="size-3 shrink-0 animate-spin text-text-secondary" />}
-          {statusText && (
-            <span className={`truncate ${isRunning ? 'text-text-secondary' : 'text-red-400'}`}>
-              {statusText}
-            </span>
+          <span
+            title={statusText}
+            className={`min-w-0 flex-1 truncate ${isRunning ? 'text-text-secondary' : 'text-red-400'}`}
+          >
+            {statusText}
+          </span>
+          {!runningElsewhere && (
+            <>
+              <button
+                onClick={() => setPanel((p) => (p === 'model' ? null : 'model'))}
+                title="Model (/model)"
+                className="shrink-0 rounded px-1 text-text-muted hover:bg-surface-raised hover:text-text"
+              >
+                {modelLabel(status.model)}
+              </button>
+              <ModeSwitcher mode={permissionMode} onChange={(m) => void changeMode(m)} />
+            </>
           )}
         </div>
       </div>

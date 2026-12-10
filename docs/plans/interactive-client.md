@@ -88,6 +88,19 @@ Whatever sends you back to the terminal becomes the next item.
 - Claude's multiple-choice questions: a card with option buttons and a free-text "Other".
 - Plan approval in plan mode: a card with the rendered plan and approve or keep-planning choices.
 - MCP elicitation requests: declined with a note to use the terminal.
+- Verified 12-10-2026 against Claude Code 2.1.341:
+  - AskUserQuestion reaches `canUseTool`. Answering with `allow` and
+    `updatedInput.answers` (question text → label) gives Claude the answer.
+  - ExitPlanMode carries the plan as `input.plan`. Approving moves the session to `default`;
+    adding `updatedPermissions: [setMode acceptEdits]` moves it to accept edits instead.
+  - Without `permissionMode`, the init message reports the settings `defaultMode`, and `status`
+    messages report later mode changes.
+  - A process started without a prompt (for `/mcp`) only appends CLI metadata lines (mode, cost)
+    to the JSONL when it closes, the same as any CLI exit.
+  - `default` and `opus` in `supportedModels()` can resolve to the same model ID.
+- Bare `/model`, `/mcp`, `/context` and `/resume` open the app's own UI: model picker, MCP
+  server list, the tab's context panel, and the command palette. With arguments they are sent as
+  text.
 
 ### New sessions
 

@@ -7,4 +7,6 @@ export * from './claudeBinary';
 export * from './commandCatalog';
 export * from './fileSearch';
 export * from './openInTerminal';
+export * from './permissionRequests';
 export * from './SessionRegistry';
+export * from './settingsDefaults';

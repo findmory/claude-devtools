@@ -238,6 +238,24 @@ export const AGENT_SEARCH_FILES = 'agent:searchFiles';
 /** Resume the session in the user's terminal */
 export const AGENT_OPEN_IN_TERMINAL = 'agent:openInTerminal';
 
+/** Change a session's permission mode */
+export const AGENT_SET_PERMISSION_MODE = 'agent:setPermissionMode';
+
+/** Models for the model picker */
+export const AGENT_GET_MODELS = 'agent:getModels';
+
+/** Switch a session's model */
+export const AGENT_SET_MODEL = 'agent:setModel';
+
+/** MCP server status of a session's process */
+export const AGENT_GET_MCP_SERVERS = 'agent:getMcpServers';
+
+/** Enable or disable an MCP server */
+export const AGENT_TOGGLE_MCP_SERVER = 'agent:toggleMcpServer';
+
+/** Reconnect an MCP server */
+export const AGENT_RECONNECT_MCP_SERVER = 'agent:reconnectMcpServer';
+
 /** Stop a session's CLI process */
 export const AGENT_CLOSE_SESSION = 'agent:closeSession';
 

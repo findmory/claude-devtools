@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   AgentSessionManager,
   buildUserContent,
+  SIGN_IN_MESSAGE,
 } from '../../../../src/main/services/agent/AgentSessionManager';
 
 import type { AgentSessionStatus } from '../../../../src/shared/types/api';
@@ -14,8 +15,8 @@ type Options = Record<string, unknown> & {
   canUseTool?: (
     tool: string,
     input: Record<string, unknown>,
-    opts: { signal: AbortSignal; title?: string }
-  ) => Promise<{ behavior: string; message?: string }>;
+    opts: { signal: AbortSignal; title?: string; suggestions?: unknown[] }
+  ) => Promise<Record<string, unknown>>;
 };
 
 /** Fake SDK query: the test pushes SDK messages; prompts from the input stream are recorded. */
@@ -25,9 +26,15 @@ function createFakeSdk() {
     prompts: unknown[];
     push: (msg: unknown) => void;
     end: () => void;
+    fail: (error: Error) => void;
     closed: boolean;
     interrupts: number;
+    modeSets: string[];
+    modelSets: (string | undefined)[];
+    mcpToggles: [string, boolean][];
   }[] = [];
+  /** What setPermissionMode reports back (the CLI may pick a different mode) */
+  const control = { modeReply: null as string | null };
 
   const query = vi.fn(
     ({
@@ -40,6 +47,7 @@ function createFakeSdk() {
       const queue: unknown[] = [];
       let wake: (() => void) | null = null;
       let ended = false;
+      let failure: Error | null = null;
       const call = {
         options,
         prompts: [] as unknown[],
@@ -51,8 +59,15 @@ function createFakeSdk() {
           ended = true;
           wake?.();
         },
+        fail: (error: Error) => {
+          failure = error;
+          wake?.();
+        },
         closed: false,
         interrupts: 0,
+        modeSets: [] as string[],
+        modelSets: [] as (string | undefined)[],
+        mcpToggles: [] as [string, boolean][],
       };
       calls.push(call);
 
@@ -67,6 +82,7 @@ function createFakeSdk() {
               yield queue.shift();
               continue;
             }
+            if (failure) throw failure;
             if (ended) return;
             await new Promise<void>((r) => (wake = r));
             wake = null;
@@ -82,6 +98,35 @@ function createFakeSdk() {
             { name: '__internal', description: 'hidden', argumentHint: '' },
           ])
         ),
+        supportedModels: vi.fn(() =>
+          Promise.resolve([
+            { value: 'default', displayName: 'Default', description: 'Recommended' },
+            {
+              value: 'opus',
+              resolvedModel: 'claude-opus-5-5',
+              displayName: 'Opus',
+              description: 'Most capable',
+            },
+          ])
+        ),
+        setPermissionMode: vi.fn((mode: string) => {
+          call.modeSets.push(mode);
+          return Promise.resolve({ mode: control.modeReply ?? mode });
+        }),
+        setModel: vi.fn((model?: string) => {
+          call.modelSets.push(model);
+          return Promise.resolve();
+        }),
+        mcpServerStatus: vi.fn(() =>
+          Promise.resolve([
+            { name: 'github', status: 'connected', scope: 'user', tools: [{ name: 'a' }] },
+          ])
+        ),
+        toggleMcpServer: vi.fn((name: string, enabled: boolean) => {
+          call.mcpToggles.push([name, enabled]);
+          return Promise.resolve();
+        }),
+        reconnectMcpServer: vi.fn(() => Promise.resolve()),
         close: vi.fn(() => {
           call.closed = true;
           call.end();
@@ -90,7 +135,7 @@ function createFakeSdk() {
     }
   );
 
-  return { sdk: { query } as never, calls };
+  return { sdk: { query } as never, calls, control };
 }
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -100,16 +145,19 @@ describe('AgentSessionManager', () => {
   let elsewhere: Set<string>;
   let manager: AgentSessionManager;
   let statuses: AgentSessionStatus[];
+  let defaults: { permissionMode?: 'default' | 'acceptEdits' | 'plan'; model?: string };
 
   beforeEach(() => {
     fake = createFakeSdk();
     elsewhere = new Set();
+    defaults = {};
     manager = new AgentSessionManager({
       loadSdk: () => Promise.resolve(fake.sdk),
       resolveExecutable: () => Promise.resolve('/usr/local/bin/claude'),
       registry: { isRunningElsewhere: (id) => elsewhere.has(id), refresh: () => Promise.resolve() },
       isDirectory: () => true,
       idleTimeoutMs: 60_000,
+      readDefaults: () => defaults,
     });
     statuses = [];
     manager.on('status', (s) => statuses.push(s));
@@ -199,7 +247,7 @@ describe('AgentSessionManager', () => {
 
     const [request] = manager.getPendingPermissions(SESSION);
     expect(request).toMatchObject({ toolName: 'Write', detail: '/work/project/a.txt' });
-    manager.respondPermission(requests[0], false);
+    manager.respondPermission(requests[0], { type: 'deny' });
     await expect(decision).resolves.toMatchObject({ behavior: 'deny' });
     expect(manager.getPendingPermissions(SESSION)).toHaveLength(0);
   });
@@ -278,6 +326,233 @@ describe('AgentSessionManager', () => {
     expect(commands.map((c) => c.name)).toEqual(['compact']);
     expect(fake.calls).toHaveLength(1);
     expect(fake.calls[0].closed).toBe(false);
+  });
+  async function askPermission(
+    tool: string,
+    input: Record<string, unknown>,
+    opts: { suggestions?: unknown[]; title?: string } = {}
+  ) {
+    await manager.sendPrompt(SESSION, CWD, { text: 'go' });
+    const result = fake.calls[0].options.canUseTool!(tool, input, {
+      signal: new AbortController().signal,
+      ...opts,
+    });
+    await flush();
+    const [request] = manager.getPendingPermissions(SESSION);
+    return { request, result };
+  }
+
+  it('"Always allow" returns the CLI suggestions kept in the main process', async () => {
+    const suggestions = [
+      {
+        type: 'addRules',
+        rules: [{ toolName: 'Bash', ruleContent: 'npm test:*' }],
+        behavior: 'allow',
+        destination: 'localSettings',
+      },
+    ];
+    const { request, result } = await askPermission(
+      'Bash',
+      { command: 'npm test' },
+      { suggestions }
+    );
+    expect(request).toMatchObject({
+      kind: 'tool',
+      alwaysAllowLabel: 'Always allow Bash(npm test:*) in this project',
+    });
+    manager.respondPermission(request.requestId, { type: 'allow', always: true });
+    await expect(result).resolves.toEqual({
+      behavior: 'allow',
+      updatedInput: { command: 'npm test' },
+      updatedPermissions: suggestions,
+    });
+  });
+
+  it('denies with a note so Claude continues, and without one so it stops', async () => {
+    const first = await askPermission('Bash', { command: 'rm -rf build' });
+    manager.respondPermission(first.request.requestId, { type: 'deny', message: 'use make clean' });
+    await expect(first.result).resolves.toMatchObject({
+      behavior: 'deny',
+      interrupt: false,
+      message: expect.stringContaining('use make clean'),
+    });
+
+    const second = fake.calls[0].options.canUseTool!(
+      'Bash',
+      { command: 'ls' },
+      { signal: new AbortController().signal }
+    );
+    await flush();
+    const [request] = manager.getPendingPermissions(SESSION);
+    manager.respondPermission(request.requestId, { type: 'deny' });
+    await expect(second).resolves.toMatchObject({ behavior: 'deny', interrupt: true });
+  });
+
+  it('turns AskUserQuestion into a question and returns the answers', async () => {
+    const input = {
+      questions: [
+        {
+          question: 'Which color?',
+          header: 'Color',
+          multiSelect: false,
+          options: [
+            { label: 'Red', description: 'warm' },
+            { label: 'Blue', description: 'cool' },
+          ],
+        },
+      ],
+    };
+    const { request, result } = await askPermission('AskUserQuestion', input);
+    expect(request).toMatchObject({ kind: 'question', questions: [{ question: 'Which color?' }] });
+
+    expect(() => manager.respondPermission(request.requestId, { type: 'allow' })).toThrow(
+      /does not fit/
+    );
+    manager.respondPermission(request.requestId, {
+      type: 'answer',
+      answers: { 'Which color?': 'Blue', 'Not asked': 'x' },
+    });
+    await expect(result).resolves.toEqual({
+      behavior: 'allow',
+      updatedInput: { ...input, answers: { 'Which color?': 'Blue' } },
+    });
+  });
+
+  it('approves a plan and can switch the session to accept edits', async () => {
+    const { request, result } = await askPermission('ExitPlanMode', { plan: '1. Do it' });
+    expect(request).toMatchObject({ kind: 'plan', plan: '1. Do it' });
+    manager.respondPermission(request.requestId, { type: 'approvePlan', mode: 'acceptEdits' });
+    await expect(result).resolves.toMatchObject({
+      behavior: 'allow',
+      updatedPermissions: [{ type: 'setMode', mode: 'acceptEdits', destination: 'session' }],
+    });
+  });
+
+  it('shows the settings default mode and model before the process starts', () => {
+    defaults = { permissionMode: 'acceptEdits', model: 'opus' };
+    manager.rememberCwd(SESSION, CWD);
+    expect(manager.getStatus(SESSION)).toMatchObject({
+      permissionMode: 'acceptEdits',
+      model: 'opus',
+    });
+  });
+
+  it('tracks the mode and model the CLI reports', async () => {
+    await manager.sendPrompt(SESSION, CWD, { text: 'hi' });
+    fake.calls[0].push({
+      type: 'system',
+      subtype: 'init',
+      permissionMode: 'plan',
+      model: 'claude-opus-5-5',
+    });
+    await flush();
+    expect(manager.getStatus(SESSION)).toMatchObject({
+      permissionMode: 'plan',
+      model: 'claude-opus-5-5',
+    });
+
+    fake.calls[0].push({
+      type: 'system',
+      subtype: 'status',
+      status: null,
+      permissionMode: 'default',
+    });
+    await flush();
+    expect(statuses.at(-1)?.permissionMode).toBe('default');
+  });
+
+  it('applies a mode picked while no process runs to the next start', async () => {
+    await expect(manager.setPermissionMode(SESSION, CWD, 'plan')).resolves.toBe('plan');
+    expect(fake.calls).toHaveLength(0);
+    expect(manager.getStatus(SESSION).permissionMode).toBe('plan');
+
+    await manager.setModel(SESSION, CWD, 'opus');
+    await manager.sendPrompt(SESSION, CWD, { text: 'hi' });
+    expect(fake.calls[0].options).toMatchObject({ permissionMode: 'plan', model: 'opus' });
+  });
+
+  it('records the mode the running CLI reports back, not the one asked for', async () => {
+    await manager.sendPrompt(SESSION, CWD, { text: 'hi' });
+    fake.control.modeReply = 'default';
+    await expect(manager.setPermissionMode(SESSION, CWD, 'auto')).resolves.toBe('default');
+    expect(fake.calls[0].modeSets).toEqual(['auto']);
+    expect(manager.getStatus(SESSION).permissionMode).toBe('default');
+  });
+
+  it('never switches to bypassPermissions', async () => {
+    await expect(manager.setPermissionMode(SESSION, CWD, 'bypassPermissions')).rejects.toThrow(
+      /Cannot switch/
+    );
+  });
+
+  it('switches the model of a running process', async () => {
+    await manager.sendPrompt(SESSION, CWD, { text: 'hi' });
+    await manager.setModel(SESSION, CWD, null);
+    expect(fake.calls[0].modelSets).toEqual([undefined]);
+  });
+
+  it('lists models from the probe', async () => {
+    const models = await manager.getModels(SESSION, CWD);
+    expect(models.map((m) => m.value)).toEqual(['default', 'opus']);
+    expect(models[1].resolvedModel).toBe('claude-opus-5-5');
+  });
+
+  it('starts the process without a prompt to list and toggle MCP servers', async () => {
+    const servers = await manager.getMcpServers(SESSION, CWD);
+    expect(servers).toEqual([{ name: 'github', status: 'connected', scope: 'user', toolCount: 1 }]);
+    expect(fake.calls).toHaveLength(1);
+    expect(fake.calls[0].prompts).toEqual([]);
+    expect(manager.getStatus(SESSION).state).toBe('idle');
+
+    await manager.toggleMcpServer(SESSION, CWD, 'github', false);
+    expect(fake.calls[0].mcpToggles).toEqual([['github', false]]);
+  });
+
+  it('starts one process when two calls race', async () => {
+    await Promise.all([
+      manager.getMcpServers(SESSION, CWD),
+      manager.getMcpServers(SESSION, CWD),
+      manager.sendPrompt(SESSION, CWD, { text: 'hi' }),
+    ]);
+    expect(fake.calls).toHaveLength(1);
+  });
+
+  it('reports API errors that end with a "success" result', async () => {
+    await manager.sendPrompt(SESSION, CWD, { text: 'hi' });
+    fake.calls[0].push({
+      type: 'result',
+      subtype: 'success',
+      is_error: true,
+      result: 'API Error: 529 Overloaded',
+    });
+    await flush();
+    expect(manager.getStatus(SESSION).error).toBe('API Error: 529 Overloaded');
+  });
+
+  it('points to /login when Claude Code is not signed in', async () => {
+    await manager.sendPrompt(SESSION, CWD, { text: 'hi' });
+    fake.calls[0].push({ type: 'assistant', error: 'authentication_failed', message: {} });
+    // Shape seen from Claude Code 2.1.341 with an invalid ANTHROPIC_API_KEY
+    fake.calls[0].push({
+      type: 'result',
+      subtype: 'success',
+      is_error: true,
+      result: 'Invalid API key · Fix external API key',
+    });
+    await flush();
+    expect(manager.getStatus(SESSION).error).toMatch(
+      /could not sign in \(Invalid API key · Fix external API key\)\. .*\/login/
+    );
+  });
+
+  it('points to /login when the process fails on sign-in', async () => {
+    await manager.sendPrompt(SESSION, CWD, { text: 'hi' });
+    fake.calls[0].fail(new Error('Not logged in · Please run /login'));
+    await flush();
+    // The process is gone; the last status event carries the error.
+    expect(statuses.at(-1)).toMatchObject({ state: 'error', error: SIGN_IN_MESSAGE });
+    // The failure is logged; clear it so the console check passes.
+    vi.mocked(console.error).mockClear();
   });
 });
 

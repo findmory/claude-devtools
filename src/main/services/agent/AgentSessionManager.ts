@@ -11,7 +11,10 @@
  * - Refuses to drive a session that is running in another process.
  * - Stops a session's process after it has been idle for a while, or when the
  *   app closes the session; the next prompt resumes it transparently.
- * - Routes permission prompts to the renderer through `canUseTool`.
+ * - Routes permission prompts, questions and plan approvals to the renderer
+ *   through `canUseTool` (see permissionRequests.ts).
+ * - Tracks the permission mode and model the CLI reports. A mode or model the
+ *   user picks while no process runs is applied when the next one starts.
  */
 
 import { createLogger } from '@shared/utils/logger';
@@ -20,16 +23,24 @@ import { EventEmitter } from 'events';
 import { statSync } from 'fs';
 
 import { toAgentCommands } from './commandCatalog';
+import { buildPermissionRequest, toPermissionResult } from './permissionRequests';
+import { readSettingsDefaults, type SettingsDefaults } from './settingsDefaults';
 
 import type * as AgentSdkModule from '@anthropic-ai/claude-agent-sdk';
 import type {
   CanUseTool,
   PermissionResult,
+  PermissionUpdate,
   Query,
+  SDKMessage,
   SDKUserMessage,
 } from '@anthropic-ai/claude-agent-sdk';
 import type {
   AgentCommand,
+  AgentMcpServer,
+  AgentModel,
+  AgentPermissionDecision,
+  AgentPermissionMode,
   AgentPermissionRequest,
   AgentPromptInput,
   AgentSessionStatus,
@@ -39,12 +50,40 @@ const logger = createLogger('Service:AgentSessionManager');
 
 const SESSION_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const COMMAND_CACHE_TTL_MS = 5 * 60 * 1000;
+const PROBE_CACHE_TTL_MS = 5 * 60 * 1000;
 
 const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 /** The API accepts images up to 5 MB (base64-encoded size). */
 export const MAX_IMAGE_BASE64_LENGTH = 5 * 1024 * 1024;
 const MAX_IMAGES = 20;
+
+/** Modes the app may switch to. bypassPermissions needs a CLI flag, so it is never set from here. */
+const SETTABLE_MODES = new Set<AgentPermissionMode>([
+  'default',
+  'acceptEdits',
+  'plan',
+  'auto',
+  'dontAsk',
+]);
+
+export const SIGN_IN_MESSAGE =
+  'Claude Code is not signed in. Run claude in a terminal and use /login, then try again.';
+
+/** Sign-in error with the CLI's own reason, e.g. "Invalid API key · Fix external API key". */
+export function signInMessage(reason?: string): string {
+  const detail = reason?.trim().slice(0, 200);
+  return detail
+    ? `Claude Code could not sign in (${detail}). Run claude in a terminal and use /login, or check your API key settings.`
+    : SIGN_IN_MESSAGE;
+}
+
+const AUTH_ERRORS = new Set([
+  'authentication_failed',
+  'oauth_org_not_allowed',
+  'verification_required',
+]);
+const AUTH_TEXT_RE =
+  /not logged in|please run \/login|invalid api key|authentication|unauthori[sz]ed|\b401\b/i;
 
 type UserContentBlock =
   | { type: 'text'; text: string }
@@ -102,6 +141,8 @@ export interface AgentSessionManagerDeps {
   idleTimeoutMs?: number;
   /** Directory check for the session cwd (injectable for tests) */
   isDirectory?: (path: string) => boolean;
+  /** Mode and model a new process in cwd would start with (injectable for tests) */
+  readDefaults?: (cwd: string) => SettingsDefaults;
 }
 
 /** Async queue that feeds user messages into a streaming SDK query. */
@@ -149,6 +190,8 @@ interface PendingPermission {
   request: AgentPermissionRequest;
   resolve: (result: PermissionResult) => void;
   input: Record<string, unknown>;
+  /** The CLI's "don't ask again" updates; never taken from the renderer */
+  suggestions?: PermissionUpdate[];
 }
 
 interface Runner {
@@ -160,12 +203,28 @@ interface Runner {
   error?: string;
   /** Set by interrupt() so the resulting error result is not shown as a failure */
   interrupted: boolean;
+  /** The CLI reported a sign-in problem during this turn */
+  authError: boolean;
   idleTimer: NodeJS.Timeout | null;
+  permissionMode?: AgentPermissionMode;
+  model?: string;
+}
+
+/** What the user picked for a session; applied when its next process starts. */
+interface SessionPrefs {
+  cwd?: string;
+  mode?: AgentPermissionMode;
+  /** null: the default model */
+  model?: string | null;
 }
 
 /** Runners are mutable records owned by the manager. */
 function patch(runner: Runner, changes: Partial<Runner>): void {
   Object.assign(runner, changes);
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 export interface AgentSessionManagerEvents {
@@ -177,8 +236,14 @@ export interface AgentSessionManagerEvents {
 export class AgentSessionManager extends EventEmitter<AgentSessionManagerEvents> {
   private runners = new Map<string, Runner>();
   private pending = new Map<string, PendingPermission>();
+  private prefs = new Map<string, SessionPrefs>();
+  /** Starts in progress, so concurrent callers share one process */
+  private starting = new Map<string, Promise<Runner>>();
   private sdk: AgentSdk | null = null;
-  private commandCache = new Map<string, { at: number; commands: AgentCommand[] }>();
+  private probeCache = new Map<
+    string,
+    { at: number; commands: AgentCommand[]; models: AgentModel[] }
+  >();
   private readonly deps: Required<Omit<AgentSessionManagerDeps, 'registry'>> & {
     registry: RunningElsewhereSource | null;
   };
@@ -195,17 +260,33 @@ export class AgentSessionManager extends EventEmitter<AgentSessionManagerEvents>
       isDirectory:
         deps.isDirectory ??
         ((p: string) => statSync(p, { throwIfNoEntry: false })?.isDirectory() ?? false),
+      readDefaults: deps.readDefaults ?? ((cwd: string) => readSettingsDefaults(cwd)),
     };
+  }
+
+  /** Remember the session's working directory so status can show its settings defaults. */
+  rememberCwd(sessionId: string, cwd: string): void {
+    this.updatePrefs(sessionId, { cwd });
   }
 
   getStatus(sessionId: string): AgentSessionStatus {
     const runner = this.runners.get(sessionId);
+    const prefs = this.prefs.get(sessionId);
+    let permissionMode = runner?.permissionMode ?? prefs?.mode;
+    let model = runner?.model ?? prefs?.model ?? undefined;
+    if (!runner && prefs?.cwd && (!permissionMode || prefs.model === undefined)) {
+      const defaults = this.safeDefaults(prefs.cwd);
+      permissionMode ??= defaults.permissionMode ?? 'default';
+      if (prefs.model === undefined) model = defaults.model;
+    }
     return {
       sessionId,
       state: runner?.state ?? 'idle',
       error: runner?.error,
       // A session the app is driving is never "elsewhere" from the app's point of view.
       runningElsewhere: !runner && (this.deps.registry?.isRunningElsewhere(sessionId) ?? false),
+      ...(permissionMode ? { permissionMode } : {}),
+      ...(model ? { model } : {}),
     };
   }
 
@@ -223,21 +304,8 @@ export class AgentSessionManager extends EventEmitter<AgentSessionManagerEvents>
   async sendPrompt(sessionId: string, cwd: string, input: AgentPromptInput): Promise<void> {
     if (!SESSION_ID_RE.test(sessionId)) throw new Error('Invalid session ID');
     const content = buildUserContent(input);
-
-    let runner = this.runners.get(sessionId);
-    if (!runner) {
-      if (!this.deps.isDirectory(cwd)) {
-        throw new Error(`Working directory not found: ${cwd}`);
-      }
-      await this.deps.registry?.refresh();
-      if (this.deps.registry?.isRunningElsewhere(sessionId)) {
-        throw new Error(
-          'This session is running in another Claude Code process. Close it there to continue here.'
-        );
-      }
-      runner = await this.startRunner(sessionId, cwd);
-    }
-
+    const runner = await this.ensureRunner(sessionId, cwd);
+    patch(runner, { authError: false });
     runner.input.push({
       type: 'user',
       message: { role: 'user', content },
@@ -255,35 +323,77 @@ export class AgentSessionManager extends EventEmitter<AgentSessionManagerEvents>
   async getCommands(sessionId: string, cwd: string): Promise<AgentCommand[]> {
     const runner = this.runners.get(sessionId);
     if (runner) return toAgentCommands(await runner.query.supportedCommands());
+    return (await this.probe(cwd)).commands;
+  }
 
-    const cached = this.commandCache.get(cwd);
-    if (cached && Date.now() - cached.at < COMMAND_CACHE_TTL_MS) return cached.commands;
-    if (!this.deps.isDirectory(cwd)) throw new Error(`Working directory not found: ${cwd}`);
+  /** Models for the model picker, from the running CLI or a probe. */
+  async getModels(sessionId: string, cwd: string): Promise<AgentModel[]> {
+    const runner = this.runners.get(sessionId);
+    if (runner) return toAgentModels(await runner.query.supportedModels());
+    return (await this.probe(cwd)).models;
+  }
 
-    this.sdk ??= await this.deps.loadSdk();
-    const executable = await this.deps.resolveExecutable();
-    const idle = new InputQueue();
-    const probe = this.sdk.query({
-      prompt: idle.iterate(),
-      options: {
-        cwd,
-        ...(executable ? { pathToClaudeCodeExecutable: executable } : {}),
-        systemPrompt: { type: 'preset', preset: 'claude_code' },
-        settingSources: ['user', 'project', 'local'],
-      },
-    });
-    try {
-      const commands = toAgentCommands(await probe.supportedCommands());
-      this.commandCache.set(cwd, { at: Date.now(), commands });
-      return commands;
-    } finally {
-      idle.close();
-      try {
-        probe.close();
-      } catch {
-        // already closed
-      }
+  /**
+   * Switch the permission mode. With a running process the CLI decides what
+   * mode is actually in effect; otherwise the mode is used for the next start.
+   */
+  async setPermissionMode(
+    sessionId: string,
+    cwd: string,
+    mode: AgentPermissionMode
+  ): Promise<AgentPermissionMode> {
+    if (!SETTABLE_MODES.has(mode)) throw new Error(`Cannot switch to ${mode} from the app`);
+    this.rememberCwd(sessionId, cwd);
+    const runner = this.runners.get(sessionId);
+    let effective = mode;
+    if (runner) {
+      const response = await runner.query.setPermissionMode(mode);
+      effective = response?.mode ?? mode;
+      patch(runner, { permissionMode: effective });
     }
+    this.updatePrefs(sessionId, { mode: effective });
+    this.emit('status', this.getStatus(sessionId));
+    return effective;
+  }
+
+  /** Switch model now, or for the next start. null returns to the default model. */
+  async setModel(sessionId: string, cwd: string, model: string | null): Promise<void> {
+    this.rememberCwd(sessionId, cwd);
+    const runner = this.runners.get(sessionId);
+    if (runner) {
+      await runner.query.setModel(model ?? undefined);
+      patch(runner, { model: model ?? undefined });
+    }
+    this.updatePrefs(sessionId, { model });
+    this.emit('status', this.getStatus(sessionId));
+  }
+
+  /** MCP servers as the session's CLI sees them. Starts the process when needed. */
+  async getMcpServers(sessionId: string, cwd: string): Promise<AgentMcpServer[]> {
+    const runner = await this.ensureRunner(sessionId, cwd);
+    const servers = await runner.query.mcpServerStatus();
+    return servers.map((s) => ({
+      name: s.name,
+      status: s.status,
+      ...(s.error ? { error: s.error } : {}),
+      ...(s.scope ? { scope: s.scope } : {}),
+      toolCount: s.tools?.length ?? 0,
+    }));
+  }
+
+  async toggleMcpServer(
+    sessionId: string,
+    cwd: string,
+    name: string,
+    enabled: boolean
+  ): Promise<void> {
+    const runner = await this.ensureRunner(sessionId, cwd);
+    await runner.query.toggleMcpServer(name, enabled);
+  }
+
+  async reconnectMcpServer(sessionId: string, cwd: string, name: string): Promise<void> {
+    const runner = await this.ensureRunner(sessionId, cwd);
+    await runner.query.reconnectMcpServer(name);
   }
 
   async interrupt(sessionId: string): Promise<void> {
@@ -297,15 +407,18 @@ export class AgentSessionManager extends EventEmitter<AgentSessionManagerEvents>
     }
   }
 
-  respondPermission(requestId: string, allow: boolean): void {
+  /** Answer a pending request. Throws (and keeps it pending) when the decision does not fit. */
+  respondPermission(requestId: string, decision: AgentPermissionDecision): void {
     const pending = this.pending.get(requestId);
     if (!pending) return;
-    this.pending.delete(requestId);
-    pending.resolve(
-      allow
-        ? { behavior: 'allow', updatedInput: pending.input }
-        : { behavior: 'deny', message: 'The user denied this action.' }
+    const result = toPermissionResult(
+      pending.request,
+      decision,
+      pending.input,
+      pending.suggestions
     );
+    this.pending.delete(requestId);
+    pending.resolve(result);
     this.emit('permissionResolved', { sessionId: pending.request.sessionId, requestId });
   }
 
@@ -335,23 +448,107 @@ export class AgentSessionManager extends EventEmitter<AgentSessionManagerEvents>
     for (const sessionId of sessionIds) this.emit('status', this.getStatus(sessionId));
   }
 
+  private safeDefaults(cwd: string): SettingsDefaults {
+    try {
+      return this.deps.readDefaults(cwd);
+    } catch {
+      return {};
+    }
+  }
+
+  private updatePrefs(sessionId: string, changes: SessionPrefs): void {
+    this.prefs.set(sessionId, { ...this.prefs.get(sessionId), ...changes });
+  }
+
+  /** The session's running process, or a new one after the same checks sendPrompt makes. */
+  private async ensureRunner(sessionId: string, cwd: string): Promise<Runner> {
+    if (!SESSION_ID_RE.test(sessionId)) throw new Error('Invalid session ID');
+    const existing = this.runners.get(sessionId);
+    if (existing) return existing;
+    const inFlight = this.starting.get(sessionId);
+    if (inFlight) return inFlight;
+    const start = this.checkAndStart(sessionId, cwd).finally(() => {
+      this.starting.delete(sessionId);
+    });
+    this.starting.set(sessionId, start);
+    return start;
+  }
+
+  private async checkAndStart(sessionId: string, cwd: string): Promise<Runner> {
+    if (!this.deps.isDirectory(cwd)) {
+      throw new Error(`Working directory not found: ${cwd}`);
+    }
+    await this.deps.registry?.refresh();
+    if (this.deps.registry?.isRunningElsewhere(sessionId)) {
+      throw new Error(
+        'This session is running in another Claude Code process. Close it there to continue here.'
+      );
+    }
+    return this.startRunner(sessionId, cwd);
+  }
+
+  /** List commands and models with a short-lived CLI in cwd (cached per cwd). */
+  private async probe(cwd: string): Promise<{ commands: AgentCommand[]; models: AgentModel[] }> {
+    const cached = this.probeCache.get(cwd);
+    if (cached && Date.now() - cached.at < PROBE_CACHE_TTL_MS) return cached;
+    if (!this.deps.isDirectory(cwd)) throw new Error(`Working directory not found: ${cwd}`);
+
+    this.sdk ??= await this.deps.loadSdk();
+    const executable = await this.deps.resolveExecutable();
+    const idle = new InputQueue();
+    const probe = this.sdk.query({
+      prompt: idle.iterate(),
+      options: {
+        cwd,
+        ...(executable ? { pathToClaudeCodeExecutable: executable } : {}),
+        systemPrompt: { type: 'preset', preset: 'claude_code' },
+        settingSources: ['user', 'project', 'local'],
+      },
+    });
+    try {
+      const [commands, models] = await Promise.all([
+        probe.supportedCommands(),
+        probe.supportedModels(),
+      ]);
+      const entry = {
+        at: Date.now(),
+        commands: toAgentCommands(commands),
+        models: toAgentModels(models),
+      };
+      this.probeCache.set(cwd, entry);
+      return entry;
+    } finally {
+      idle.close();
+      try {
+        probe.close();
+      } catch {
+        // already closed
+      }
+    }
+  }
+
   private async startRunner(sessionId: string, cwd: string): Promise<Runner> {
     this.sdk ??= await this.deps.loadSdk();
     const executable = await this.deps.resolveExecutable();
     const input = new InputQueue();
+    this.rememberCwd(sessionId, cwd);
+    const prefs = this.prefs.get(sessionId);
 
     const canUseTool: CanUseTool = (toolName, toolInput, options) =>
       new Promise<PermissionResult>((resolve) => {
         const requestId = randomUUID();
-        const request: AgentPermissionRequest = {
-          requestId,
-          sessionId,
+        const request = buildPermissionRequest(
+          { requestId, sessionId },
           toolName,
-          title: options.title ?? `Claude wants to use ${toolName}`,
-          description: options.description,
-          detail: summarizeToolInput(toolInput),
-        };
-        this.pending.set(requestId, { request, resolve, input: toolInput });
+          toolInput,
+          options
+        );
+        this.pending.set(requestId, {
+          request,
+          resolve,
+          input: toolInput,
+          suggestions: options.suggestions,
+        });
         options.signal.addEventListener('abort', () => {
           if (this.pending.delete(requestId)) {
             resolve({ behavior: 'deny', message: 'Request was cancelled.' });
@@ -367,9 +564,10 @@ export class AgentSessionManager extends EventEmitter<AgentSessionManagerEvents>
         cwd,
         resume: sessionId,
         ...(executable ? { pathToClaudeCodeExecutable: executable } : {}),
-        // Ask the app (canUseTool) for anything that is not already allowed,
-        // instead of the headless default that may auto-approve or auto-deny.
-        permissionMode: 'default',
+        // Without an explicit mode the CLI starts in the user's permissions.defaultMode.
+        ...(prefs?.mode && SETTABLE_MODES.has(prefs.mode) ? { permissionMode: prefs.mode } : {}),
+        ...(prefs?.model ? { model: prefs.model } : {}),
+        // Anything not already allowed is asked through canUseTool.
         canUseTool,
         // Behave like the CLI: Claude Code's own system prompt, plus user/project/local
         // settings (CLAUDE.md, permission rules, MCP servers, hooks).
@@ -385,9 +583,13 @@ export class AgentSessionManager extends EventEmitter<AgentSessionManagerEvents>
       input,
       state: 'idle',
       interrupted: false,
+      authError: false,
       idleTimer: null,
+      permissionMode: prefs?.mode,
+      model: prefs?.model ?? undefined,
     };
     this.runners.set(sessionId, runner);
+    this.armIdleTimer(runner);
     void this.consume(runner);
     logger.info(
       `Started agent runner for ${sessionId} in ${cwd} (${executable ?? 'bundled Claude Code'})`
@@ -395,20 +597,53 @@ export class AgentSessionManager extends EventEmitter<AgentSessionManagerEvents>
     return runner;
   }
 
-  /** Drain SDK messages; the chat view itself renders from the JSONL file. */
+  /** React to SDK messages; the chat view itself renders from the JSONL file. */
+  private handleMessage(runner: Runner, msg: SDKMessage): void {
+    if (msg.type === 'system' && msg.subtype === 'init') {
+      patch(runner, { permissionMode: msg.permissionMode, model: msg.model });
+      this.updatePrefs(runner.sessionId, { mode: msg.permissionMode });
+      this.emit('status', this.getStatus(runner.sessionId));
+      return;
+    }
+    if (msg.type === 'system' && msg.subtype === 'status' && msg.permissionMode) {
+      if (msg.permissionMode !== runner.permissionMode) {
+        patch(runner, { permissionMode: msg.permissionMode });
+        this.updatePrefs(runner.sessionId, { mode: msg.permissionMode });
+        this.emit('status', this.getStatus(runner.sessionId));
+      }
+      return;
+    }
+    if (msg.type === 'assistant' && msg.error && AUTH_ERRORS.has(msg.error)) {
+      patch(runner, { authError: true });
+      return;
+    }
+    if (msg.type === 'auth_status' && msg.error) {
+      patch(runner, { authError: true });
+      return;
+    }
+    if (msg.type === 'result') {
+      // API errors end with subtype "success" and is_error set.
+      const failed = (msg.subtype !== 'success' || msg.is_error) && !runner.interrupted;
+      let error: string | undefined;
+      if (failed) {
+        const detail =
+          msg.subtype === 'success' && typeof msg.result === 'string' ? msg.result : '';
+        if (runner.authError || AUTH_TEXT_RE.test(detail)) error = signInMessage(detail);
+        else error = detail ? detail.slice(0, 300) : `Run ended: ${msg.subtype}`;
+      }
+      patch(runner, { interrupted: false, authError: false });
+      this.setState(runner, 'idle', error);
+    }
+  }
+
   private async consume(runner: Runner): Promise<void> {
     try {
-      for await (const msg of runner.query) {
-        if (msg.type === 'result') {
-          const failed = msg.subtype !== 'success' && !runner.interrupted;
-          patch(runner, { interrupted: false });
-          this.setState(runner, 'idle', failed ? `Run ended: ${msg.subtype}` : undefined);
-        }
-      }
+      for await (const msg of runner.query) this.handleMessage(runner, msg);
     } catch (error) {
       logger.error(`Agent runner for ${runner.sessionId} failed`, error);
       if (this.runners.get(runner.sessionId) === runner) {
-        this.setState(runner, 'error', error instanceof Error ? error.message : String(error));
+        const text = errorText(error);
+        this.setState(runner, 'error', AUTH_TEXT_RE.test(text) ? signInMessage() : text);
       }
     } finally {
       if (this.runners.get(runner.sessionId) === runner) {
@@ -465,12 +700,13 @@ export class AgentSessionManager extends EventEmitter<AgentSessionManagerEvents>
   }
 }
 
-/** One-line, human-readable summary of what a tool call will do. */
-export function summarizeToolInput(input: Record<string, unknown>): string {
-  const str = (key: string): string | undefined =>
-    typeof input[key] === 'string' ? input[key] : undefined;
-  const value = str('command') ?? str('file_path') ?? str('path') ?? str('url') ?? str('pattern');
-  if (value) return value.length > 400 ? `${value.slice(0, 400)}…` : value;
-  const json = JSON.stringify(input);
-  return json.length > 400 ? `${json.slice(0, 400)}…` : json;
+type SdkModelInfo = Awaited<ReturnType<Query['supportedModels']>>[number];
+
+function toAgentModels(models: SdkModelInfo[]): AgentModel[] {
+  return models.map((m) => ({
+    value: m.value,
+    ...(m.resolvedModel ? { resolvedModel: m.resolvedModel } : {}),
+    displayName: m.displayName,
+    description: m.description,
+  }));
 }

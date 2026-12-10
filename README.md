@@ -62,7 +62,11 @@ This fork turns claude-devtools into a Claude Code client. You can send prompts 
 - `/` command menu with your skills, custom commands and built-ins, plus "Open in Terminal" to continue the session in Terminal
 - `@` mentions for files and folders in the session's project
 - Paste or drop images into a prompt
-- Shortcuts: Esc stops Claude, Up/Down recalls earlier prompts, Shift+Enter or Option+Enter adds a new line, Ctrl+C clears
+- Shortcuts: Esc stops Claude, Up/Down recalls earlier prompts, Shift+Enter or Option+Enter adds a new line, Ctrl+C clears, Shift+Tab cycles the permission mode
+- Permission cards with Allow once, Always allow and Deny with a note
+- Cards for Claude's multiple-choice questions and for approving a plan in plan mode
+- Permission mode switcher (ask before edits, accept edits, plan, auto) that starts from your `defaultMode` setting
+- `/model` and `/mcp` open a model picker and an MCP server list; `/context` opens the context panel; `/resume` opens session search
 - Tab badges and notifications when a session finishes or needs approval
 - Sessions already running in a terminal stay read-only in the app
 

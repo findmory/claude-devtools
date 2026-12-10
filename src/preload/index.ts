@@ -5,16 +5,22 @@ import {
   AGENT_CLOSE_SESSION,
   AGENT_FOCUS_SESSION,
   AGENT_GET_COMMANDS,
+  AGENT_GET_MCP_SERVERS,
+  AGENT_GET_MODELS,
   AGENT_GET_STATE,
   AGENT_INTERRUPT,
   AGENT_NOTIFY,
   AGENT_OPEN_IN_TERMINAL,
   AGENT_PERMISSION,
   AGENT_PERMISSION_RESOLVED,
+  AGENT_RECONNECT_MCP_SERVER,
   AGENT_RESPOND_PERMISSION,
   AGENT_SEARCH_FILES,
   AGENT_SEND_PROMPT,
+  AGENT_SET_MODEL,
+  AGENT_SET_PERMISSION_MODE,
   AGENT_STATUS,
+  AGENT_TOGGLE_MCP_SERVER,
   APP_RELAUNCH,
   CONTEXT_CHANGED,
   CONTEXT_GET_ACTIVE,
@@ -81,6 +87,10 @@ import {
 import type {
   AgentCommand,
   AgentFileMatch,
+  AgentMcpServer,
+  AgentModel,
+  AgentPermissionDecision,
+  AgentPermissionMode,
   AgentPermissionRequest,
   AgentPromptInput,
   AgentSessionStatus,
@@ -559,13 +569,41 @@ const electronAPI: ElectronAPI = {
     interrupt: async (sessionId: string): Promise<void> => {
       await invokeIpcWithResult<void>(AGENT_INTERRUPT, sessionId);
     },
-    respondPermission: async (requestId: string, allow: boolean): Promise<void> => {
-      await invokeIpcWithResult<void>(AGENT_RESPOND_PERMISSION, requestId, allow);
+    respondPermission: async (
+      requestId: string,
+      decision: AgentPermissionDecision
+    ): Promise<void> => {
+      await invokeIpcWithResult<void>(AGENT_RESPOND_PERMISSION, requestId, decision);
     },
-    getState: async (sessionId: string) =>
+    setPermissionMode: (
+      sessionId: string,
+      cwd: string,
+      mode: AgentPermissionMode
+    ): Promise<AgentPermissionMode> =>
+      invokeIpcWithResult<AgentPermissionMode>(AGENT_SET_PERMISSION_MODE, sessionId, cwd, mode),
+    getModels: (sessionId: string, cwd: string): Promise<AgentModel[]> =>
+      invokeIpcWithResult<AgentModel[]>(AGENT_GET_MODELS, sessionId, cwd),
+    setModel: async (sessionId: string, cwd: string, model: string | null): Promise<void> => {
+      await invokeIpcWithResult<void>(AGENT_SET_MODEL, sessionId, cwd, model);
+    },
+    getMcpServers: (sessionId: string, cwd: string): Promise<AgentMcpServer[]> =>
+      invokeIpcWithResult<AgentMcpServer[]>(AGENT_GET_MCP_SERVERS, sessionId, cwd),
+    toggleMcpServer: async (
+      sessionId: string,
+      cwd: string,
+      name: string,
+      enabled: boolean
+    ): Promise<void> => {
+      await invokeIpcWithResult<void>(AGENT_TOGGLE_MCP_SERVER, sessionId, cwd, name, enabled);
+    },
+    reconnectMcpServer: async (sessionId: string, cwd: string, name: string): Promise<void> => {
+      await invokeIpcWithResult<void>(AGENT_RECONNECT_MCP_SERVER, sessionId, cwd, name);
+    },
+    getState: async (sessionId: string, cwd?: string) =>
       invokeIpcWithResult<{ status: AgentSessionStatus; permissions: AgentPermissionRequest[] }>(
         AGENT_GET_STATE,
-        sessionId
+        sessionId,
+        cwd
       ),
     onStatus: (callback: (status: AgentSessionStatus) => void): (() => void) => {
       const listener = (_e: Electron.IpcRendererEvent, status: AgentSessionStatus): void =>

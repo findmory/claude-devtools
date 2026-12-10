@@ -86,11 +86,12 @@ export function initializeAgentListeners(): () => void {
       if (!label || isSessionVisible(state, request.sessionId)) return;
 
       state.agentSetAttention(request.sessionId, 'approval');
-      void agent.notify(
-        request.sessionId,
-        'Claude needs your approval',
-        `${label}: ${request.title}`
-      );
+      const heading = {
+        tool: 'Claude needs your approval',
+        question: 'Claude has a question',
+        plan: 'Claude has a plan for you to review',
+      }[request.kind];
+      void agent.notify(request.sessionId, heading, `${label}: ${request.title}`);
     })
   );
 

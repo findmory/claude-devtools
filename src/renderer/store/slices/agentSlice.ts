@@ -14,6 +14,8 @@ import { api } from '@renderer/api';
 
 import type { AppState } from '../types';
 import type {
+  AgentPermissionDecision,
+  AgentPermissionMode,
   AgentPermissionRequest,
   AgentPromptInput,
   AgentSessionStatus,
@@ -43,12 +45,25 @@ export interface AgentSessionState {
 export interface AgentSlice {
   agentSessions: Record<string, AgentSessionState | undefined>;
 
-  agentLoadState: (sessionId: string) => Promise<void>;
+  agentLoadState: (sessionId: string, cwd?: string) => Promise<void>;
   agentSendPrompt: (sessionId: string, cwd: string, input: AgentPromptInput) => Promise<boolean>;
   /** Hand the session to `claude --resume` in the user's terminal */
   agentOpenInTerminal: (sessionId: string, cwd: string, prompt?: string) => Promise<void>;
   agentInterrupt: (sessionId: string) => Promise<void>;
-  agentRespondPermission: (sessionId: string, requestId: string, allow: boolean) => Promise<void>;
+  agentRespondPermission: (
+    sessionId: string,
+    requestId: string,
+    decision: AgentPermissionDecision
+  ) => Promise<void>;
+  /** Returns false (and sets sendError) when the CLI refuses the mode */
+  agentSetPermissionMode: (
+    sessionId: string,
+    cwd: string,
+    mode: AgentPermissionMode
+  ) => Promise<boolean>;
+  agentSetModel: (sessionId: string, cwd: string, model: string | null) => Promise<void>;
+  /** Show an error under the composer (cleared on the next send) */
+  agentSetError: (sessionId: string, error: string | null) => void;
   agentClearAttention: (sessionId: string) => void;
   /** Drop pending bubbles that have appeared in the JSONL (see reconcilePendingPrompts) */
   agentReconcilePending: (sessionId: string, userMessageTimes: number[]) => void;
@@ -95,6 +110,10 @@ function emptySession(sessionId: string): AgentSessionState {
 
 let pendingCounter = 0;
 
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 export const createAgentSlice: StateCreator<AppState, [], [], AgentSlice> = (set, get) => {
   const update = (sessionId: string, fn: (s: AgentSessionState) => AgentSessionState): void => {
     set((state) => ({
@@ -108,11 +127,11 @@ export const createAgentSlice: StateCreator<AppState, [], [], AgentSlice> = (set
   return {
     agentSessions: {},
 
-    agentLoadState: async (sessionId) => {
+    agentLoadState: async (sessionId, cwd) => {
       const agent = api.agent;
       if (!agent) return;
       try {
-        const { status, permissions } = await agent.getState(sessionId);
+        const { status, permissions } = await agent.getState(sessionId, cwd);
         update(sessionId, (s) => ({ ...s, status, permissions }));
       } catch {
         // Main process unavailable; keep defaults.
@@ -164,12 +183,40 @@ export const createAgentSlice: StateCreator<AppState, [], [], AgentSlice> = (set
       await api.agent?.interrupt(sessionId);
     },
 
-    agentRespondPermission: async (sessionId, requestId, allow) => {
-      update(sessionId, (s) => ({
-        ...s,
-        permissions: s.permissions.filter((p) => p.requestId !== requestId),
-      }));
-      await api.agent?.respondPermission(requestId, allow);
+    agentRespondPermission: async (sessionId, requestId, decision) => {
+      try {
+        await api.agent?.respondPermission(requestId, decision);
+        // The resolved event also removes it; do it now so the card closes at once.
+        get().agentHandlePermissionResolved(sessionId, requestId);
+      } catch (error) {
+        update(sessionId, (s) => ({ ...s, sendError: errorMessage(error) }));
+      }
+    },
+
+    agentSetPermissionMode: async (sessionId, cwd, mode) => {
+      const agent = api.agent;
+      if (!agent) return false;
+      try {
+        await agent.setPermissionMode(sessionId, cwd, mode);
+        update(sessionId, (s) => ({ ...s, sendError: null }));
+        return true;
+      } catch (error) {
+        update(sessionId, (s) => ({ ...s, sendError: errorMessage(error) }));
+        return false;
+      }
+    },
+
+    agentSetModel: async (sessionId, cwd, model) => {
+      try {
+        await api.agent?.setModel(sessionId, cwd, model);
+        update(sessionId, (s) => ({ ...s, sendError: null }));
+      } catch (error) {
+        update(sessionId, (s) => ({ ...s, sendError: errorMessage(error) }));
+      }
+    },
+
+    agentSetError: (sessionId, error) => {
+      update(sessionId, (s) => ({ ...s, sendError: error }));
     },
 
     agentClearAttention: (sessionId) => {
