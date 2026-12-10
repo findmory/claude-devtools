@@ -9,7 +9,7 @@
  *
  * Input works like the CLI:
  * - `/` at the start opens the command menu, `@` opens file and folder search.
- * - Images can be pasted or dropped.
+ * - Images can be pasted, dropped, or picked with the + button.
  * - Enter sends, Shift+Enter or Option+Enter adds a line, Esc stops Claude,
  *   Up and Down recall earlier prompts, Ctrl+C clears the input, Shift+Tab
  *   cycles the permission mode.
@@ -37,7 +37,7 @@ import {
   isCaretOnLastLine,
   stepHistory,
 } from '@renderer/utils/composerInput';
-import { ArrowUp, Loader2, MonitorX, Square, X } from 'lucide-react';
+import { ArrowUp, Loader2, MonitorX, Plus, Square, X } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 
 import { AgentRequestCard } from './AgentRequestCards';
@@ -135,6 +135,7 @@ export const PromptComposer = ({
   const draftRef = useRef('');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const status = session?.status ?? { sessionId, state: 'idle' as const };
   const { permissions, sendError } = session ?? EMPTY_STATE;
@@ -349,6 +350,16 @@ export const PromptComposer = ({
     if (rejected) setLocalError('Only images can be dropped here. Type @ to mention a file.');
   };
 
+  const handleFilePick = (e: React.ChangeEvent<HTMLInputElement>): void => {
+    const input = e.currentTarget;
+    const { images: files, rejected } = collectImageFiles(Array.from(input.files ?? []));
+    // Reset so picking the same file again still fires onChange
+    input.value = '';
+    if (files.length) void addImageFiles(files);
+    if (rejected) setLocalError('Only PNG, JPEG, GIF and WebP images can be attached.');
+    textareaRef.current?.focus();
+  };
+
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>): void => {
     if (e.nativeEvent.isComposing) return;
     const el = e.currentTarget;
@@ -546,6 +557,23 @@ export const PromptComposer = ({
             )}
 
             <div className="flex items-end gap-2">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/gif,image/webp"
+                multiple
+                hidden
+                onChange={handleFilePick}
+              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                title="Attach images"
+                aria-label="Attach images"
+                className="flex size-7 shrink-0 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface hover:text-text"
+              >
+                <Plus className="size-4" />
+              </button>
               <textarea
                 ref={textareaRef}
                 value={text}

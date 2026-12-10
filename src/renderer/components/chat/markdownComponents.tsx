@@ -158,6 +158,7 @@ export function createMarkdownComponents(searchCtx: SearchContext | null): Compo
           style={{
             backgroundColor: 'var(--prose-code-bg)',
             color: 'var(--prose-code-text)',
+            border: '1px solid var(--prose-code-border)',
           }}
         >
           {children}

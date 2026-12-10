@@ -40,6 +40,9 @@ export const PROSE_CODE_BG = 'var(--prose-code-bg)';
 /** Prose inline code text color */
 export const PROSE_CODE_TEXT = 'var(--prose-code-text)';
 
+/** Prose inline code border */
+export const PROSE_CODE_BORDER = 'var(--prose-code-border)';
+
 /** Prose code block background */
 export const PROSE_PRE_BG = 'var(--prose-pre-bg)';
 
