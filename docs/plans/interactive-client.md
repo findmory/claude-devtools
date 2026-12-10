@@ -116,6 +116,9 @@ Whatever sends you back to the terminal becomes the next item.
   - `ui_attach` must send `viewport.isFullscreen: true`. Without it `/git` answers "no attached
     surface places panes".
   - The CLI pushes `system` messages `ui_panes` (open panes) and `ui_invalidate` (redraw).
+  - `ui_render` must fill in the Pane site's props (`title`, `isFocused`, `bodyColumns`,
+    `placement`, `scroll`, `view`). Plugins size text from `bodyColumns`; with empty props
+    source-control cut every branch name and commit subject to "…".
   - `/git` opened its pane, a press on History redrew it, and `ui_close` removed it.
 - If attaching fails, sessions work as before and no pane shows.
 - Not built yet: the band plugins draw above the prompt (`AbovePrompt`), scrolling reports

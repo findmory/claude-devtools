@@ -443,7 +443,8 @@ export class AgentSessionManager extends EventEmitter<AgentSessionManagerEvents>
   ): Promise<PluginUiNode | null> {
     const surface = this.paneSurface(sessionId, paneId);
     if (!surface) return null;
-    return renderPane(surface, paneId, columns);
+    const title = this.runners.get(sessionId)?.panes.panes.find((p) => p.id === paneId)?.title;
+    return renderPane(surface, paneId, columns, title);
   }
 
   async pluginAction(sessionId: string, paneId: string, action: PluginUiAction): Promise<void> {

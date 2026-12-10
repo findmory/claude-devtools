@@ -10,7 +10,10 @@
  *                says this surface docks panes beside the transcript; without
  *                it a plugin's `$.ui.open` fails ("no attached surface places
  *                panes").
- * - `ui_render`  ask for a pane's element tree (`component: 'Pane'`).
+ * - `ui_render`  ask for a pane's element tree (`component: 'Pane'`). The
+ *                site's props must be filled in (`bodyColumns` above all):
+ *                plugins size their text from them, and without them they cut
+ *                every name down to "…".
  * - `ui_press` / `ui_input` / `ui_select`  run a Button, Input or Select
  *                closure, named by the `press` handle the tree carried.
  * - `ui_pane_show` / `ui_close`  switch or close panes.
@@ -152,10 +155,26 @@ export function sanitizeTree(raw: unknown): PluginUiNode | null {
   return walk(raw, 0);
 }
 
+/**
+ * The Pane site's props as the hooks read them (`e.props`): this surface docks
+ * the pane beside the transcript and lets the person scroll its whole body.
+ */
+export function paneProps(title: string, columns: number): Record<string, unknown> {
+  return {
+    title,
+    isFocused: false,
+    bodyColumns: columns,
+    placement: 'dock',
+    scroll: { offset: 0, bodyRows: PANE_ROWS },
+    view: {},
+  };
+}
+
 export async function renderPane(
   request: SurfaceRequester,
   paneId: string,
-  columns: number
+  columns: number,
+  title = paneId
 ): Promise<PluginUiNode | null> {
   const raw = await request({
     subtype: 'ui_render',
@@ -163,7 +182,7 @@ export async function renderPane(
     client_id: CLIENT_ID,
     component: 'Pane',
     instance_id: paneId,
-    props: {},
+    props: paneProps(title, columns),
     viewport: { columns, rows: PANE_ROWS },
   });
   return sanitizeTree(responseOf(raw).tree);

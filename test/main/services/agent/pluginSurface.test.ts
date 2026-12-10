@@ -166,6 +166,23 @@ describe('renderPane', () => {
       })
     );
   });
+
+  it('fills in the Pane props plugins size their text from', async () => {
+    const send = vi.fn(() => Promise.resolve({ response: { tree: { type: 'Box' } } }));
+    await renderPane(send, 'source-control', 54, 'Source Control');
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        props: {
+          title: 'Source Control',
+          isFocused: false,
+          bodyColumns: 54,
+          placement: 'dock',
+          scroll: { offset: 0, bodyRows: 40 },
+          view: {},
+        },
+      })
+    );
+  });
 });
 
 describe('actionRequest', () => {
