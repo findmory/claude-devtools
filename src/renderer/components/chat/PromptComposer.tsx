@@ -37,7 +37,7 @@ import {
   isCaretOnLastLine,
   stepHistory,
 } from '@renderer/utils/composerInput';
-import { ArrowUp, Loader2, MonitorX, Square, X } from 'lucide-react';
+import { ArrowUp, Loader2, MonitorX, Send, Square, X } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 
 import { AgentRequestCard } from './AgentRequestCards';
@@ -46,6 +46,7 @@ import { ComposerMenu } from './ComposerMenu';
 import { McpServersCard } from './McpServersCard';
 import { ModelPickerCard } from './ModelPickerCard';
 import { ModeSwitcher } from './ModeSwitcher';
+import { PromptQueue } from './PromptQueue';
 import { useComposerMenu } from './useComposerMenu';
 
 import type { AgentSessionState } from '@renderer/store/slices/agentSlice';
@@ -108,6 +109,12 @@ export const PromptComposer = ({
     agentOpenInTerminal,
     agentSetPermissionMode,
     agentSetModel,
+    agentQueuePrompt,
+    agentRemoveQueued,
+    agentMoveQueued,
+    agentClearQueue,
+    agentSendQueuedNow,
+    agentResumeQueue,
     openCommandPalette,
     setContextPanelVisibleForTab,
   } = useStore(
@@ -119,6 +126,12 @@ export const PromptComposer = ({
       agentOpenInTerminal: s.agentOpenInTerminal,
       agentSetPermissionMode: s.agentSetPermissionMode,
       agentSetModel: s.agentSetModel,
+      agentQueuePrompt: s.agentQueuePrompt,
+      agentRemoveQueued: s.agentRemoveQueued,
+      agentMoveQueued: s.agentMoveQueued,
+      agentClearQueue: s.agentClearQueue,
+      agentSendQueuedNow: s.agentSendQueuedNow,
+      agentResumeQueue: s.agentResumeQueue,
       openCommandPalette: s.openCommandPalette,
       setContextPanelVisibleForTab: s.setContextPanelVisibleForTab,
     }))
@@ -142,7 +155,7 @@ export const PromptComposer = ({
   const overlayRef = useRef<HTMLDivElement>(null);
 
   const status = session?.status ?? { sessionId, state: 'idle' as const };
-  const { permissions, sendError } = session ?? EMPTY_STATE;
+  const { permissions, sendError, queuedPrompts, queuePaused } = session ?? EMPTY_STATE;
   const isRunning = status.state === 'running';
   const runningElsewhere = !!status.runningElsewhere;
   const permissionMode = status.permissionMode ?? 'default';
@@ -243,15 +256,19 @@ export const PromptComposer = ({
     [clearInput, setContextPanelVisibleForTab, tabId, openCommandPalette]
   );
 
+  /**
+   * Send the composer's prompt. While Claude is running, `steer` pushes it into the running
+   * turn; otherwise it is queued for after the run.
+   */
   const sendText = useCallback(
-    async (prompt: string, attachments: ComposerImage[]) => {
+    async (prompt: string, attachments: ComposerImage[], steer = false) => {
       if (attachments.length === 0 && runNativeCommand(prompt)) return;
-      if (
-        (!prompt.trim() && attachments.length === 0) ||
-        isRunning ||
-        sending ||
-        runningElsewhere
-      ) {
+      if ((!prompt.trim() && attachments.length === 0) || sending || runningElsewhere) {
+        return;
+      }
+      if (isRunning && !steer) {
+        agentQueuePrompt(sessionId, cwd, { text: prompt.trim(), images: attachments });
+        clearInput();
         return;
       }
       setSending(true);
@@ -272,11 +289,24 @@ export const PromptComposer = ({
       sending,
       runningElsewhere,
       clearInput,
+      agentQueuePrompt,
       agentSendPrompt,
       sessionId,
       cwd,
       setTextAndCaret,
     ]
+  );
+
+  /** Move a queued prompt back into the composer (only when the composer is empty). */
+  const editQueued = useCallback(
+    (id: string) => {
+      const item = queuedPrompts.find((p) => p.id === id);
+      if (!item || text.trim() || images.length > 0) return;
+      agentRemoveQueued(sessionId, id);
+      setImages(item.images);
+      setTextAndCaret(item.text);
+    },
+    [queuedPrompts, text, images.length, agentRemoveQueued, sessionId, setTextAndCaret]
   );
 
   const openInTerminal = useCallback(
@@ -401,7 +431,7 @@ export const PromptComposer = ({
         setTextAndCaret(next, start + 1);
         return;
       }
-      void sendText(text, images);
+      void sendText(text, images, e.metaKey || e.ctrlKey);
       return;
     }
 
@@ -490,6 +520,19 @@ export const PromptComposer = ({
       </div>
 
       <div className="mx-auto flex max-w-4xl flex-col gap-1.5">
+        {!runningElsewhere && (
+          <PromptQueue
+            items={queuedPrompts}
+            paused={queuePaused}
+            canEdit={!text.trim() && images.length === 0}
+            onMove={(id, direction) => agentMoveQueued(sessionId, id, direction)}
+            onEdit={editQueued}
+            onSendNow={(id) => void agentSendQueuedNow(sessionId, cwd, id)}
+            onRemove={(id) => agentRemoveQueued(sessionId, id)}
+            onResume={() => agentResumeQueue(sessionId, cwd)}
+            onClear={() => agentClearQueue(sessionId)}
+          />
+        )}
         {runningElsewhere ? (
           <div className="flex items-center gap-2 rounded-lg border border-border bg-surface-raised px-3 py-2.5 text-xs text-text-secondary">
             <MonitorX className="size-4 shrink-0" />
@@ -568,19 +611,30 @@ export const PromptComposer = ({
                 rows={1}
                 placeholder={
                   isRunning
-                    ? 'Claude is working… (Esc to stop)'
+                    ? 'Claude is working… Enter to queue · ⌘Enter to send now · Esc to stop'
                     : 'Message Claude · / for commands · @ for files'
                 }
                 className="max-h-[200px] min-h-[24px] flex-1 resize-none bg-transparent text-sm leading-6 text-text placeholder:text-text-muted focus:outline-none"
               />
               {isRunning ? (
-                <button
-                  onClick={() => void agentInterrupt(sessionId)}
-                  title="Stop (Esc)"
-                  className="flex size-7 shrink-0 items-center justify-center rounded-md bg-text text-surface transition-opacity hover:opacity-90"
-                >
-                  <Square className="size-3 fill-current" />
-                </button>
+                <>
+                  <button
+                    onClick={() => void sendText(text, images, true)}
+                    disabled={!canSend}
+                    title="Send now, into the current turn (⌘Enter)"
+                    aria-label="Send now"
+                    className="flex size-7 shrink-0 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface hover:text-text disabled:opacity-30"
+                  >
+                    <Send className="size-3.5" />
+                  </button>
+                  <button
+                    onClick={() => void agentInterrupt(sessionId)}
+                    title="Stop (Esc)"
+                    className="flex size-7 shrink-0 items-center justify-center rounded-md bg-text text-surface transition-opacity hover:opacity-90"
+                  >
+                    <Square className="size-3 fill-current" />
+                  </button>
+                </>
               ) : (
                 <button
                   onClick={() => void sendText(text, images)}
