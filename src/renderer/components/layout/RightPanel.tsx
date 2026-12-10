@@ -1,24 +1,33 @@
 /**
  * RightPanel - Collapsible, resizable column on the right of the window.
  *
- * Hosts an embedded terminal. The terminal button starts a shell in the
- * working directory of the focused pane's active session tab. Collapsing
- * hides the column without unmounting it, so a running shell survives.
+ * Stacks foldable sections top to bottom: one per plugin pane the active
+ * session tab has open (e.g. /git), then the embedded terminal. Unfolded
+ * sections share the height. The terminal starts a shell in the working
+ * directory of the focused pane's active session tab. Hiding the column or
+ * folding the terminal keeps it mounted, so a running shell survives.
  */
 
 import { useCallback, useEffect, useState } from 'react';
 
 import { api, isElectronMode } from '@renderer/api';
 import { useStore } from '@renderer/store';
+import { pluginSectionKey, TERMINAL_SECTION_KEY } from '@renderer/store/slices/uiSlice';
 import { selectTabCwd } from '@renderer/utils/sessionCwd';
-import { PanelRightClose, SquareTerminal, X } from 'lucide-react';
+import { RotateCw, SquareTerminal, X } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 
+import { PluginPane } from '../chat/PluginPane';
 import { TerminalView } from '../terminal/TerminalView';
+
+import { RightPanelSection } from './RightPanelSection';
+
+import type { PluginPane as PluginPaneInfo } from '@shared/types/api';
 
 const MIN_WIDTH = 280;
 const MAX_WIDTH = 1000;
 const DEFAULT_WIDTH = 420;
+const NO_PANES: PluginPaneInfo[] = [];
 
 interface TerminalSession {
   /** Changes on every start so React remounts the view */
@@ -32,14 +41,27 @@ function folderName(path: string): string {
 }
 
 export const RightPanel = (): React.JSX.Element | null => {
-  const { collapsed, toggleRightPanel, activeCwd, isLocal } = useStore(
+  const {
+    collapsed,
+    collapsedSections,
+    toggleSection,
+    activeCwd,
+    activeSessionId,
+    isLocal,
+    pluginPanes,
+  } = useStore(
     useShallow((s) => {
       const tab = s.getActiveTab();
+      const isSession = tab?.type === 'session';
+      const sessionId = isSession ? (tab.sessionId ?? null) : null;
       return {
         collapsed: s.rightPanelCollapsed,
-        toggleRightPanel: s.toggleRightPanel,
-        activeCwd: tab?.type === 'session' ? selectTabCwd(s, tab.id) : null,
+        collapsedSections: s.rightPanelCollapsedSections,
+        toggleSection: s.toggleRightPanelSection,
+        activeCwd: isSession ? selectTabCwd(s, tab.id) : null,
+        activeSessionId: sessionId,
         isLocal: s.activeContextId === 'local',
+        pluginPanes: (sessionId && s.agentSessions[sessionId]?.pluginPanes) || NO_PANES,
       };
     })
   );
@@ -102,6 +124,13 @@ export const RightPanel = (): React.JSX.Element | null => {
         ? `Restart terminal in ${activeCwd}`
         : `Open terminal in ${activeCwd}`;
 
+  // Plugin panes run through the session's CLI, which the app only drives for
+  // local sessions with a known folder (the same gate as the prompt composer).
+  const showPluginPanes = isLocal && !!activeSessionId && !!activeCwd;
+  const terminalCollapsed = !!collapsedSections[TERMINAL_SECTION_KEY];
+  const headerButton =
+    'rounded p-1 transition-colors hover:bg-[var(--color-surface-overlay)] disabled:cursor-not-allowed disabled:opacity-40';
+
   return (
     <div
       className="relative shrink-0 flex-col border-l"
@@ -112,59 +141,74 @@ export const RightPanel = (): React.JSX.Element | null => {
         borderColor: 'var(--color-border)',
       }}
     >
-      {/* Header */}
-      <div
-        className="flex h-9 shrink-0 items-center gap-1 border-b px-2"
-        style={{ borderColor: 'var(--color-border)' }}
-      >
-        <button
-          type="button"
-          onClick={openTerminal}
-          disabled={!canOpen}
-          title={openTitle}
-          className="flex items-center gap-1.5 rounded-md px-2 py-1 text-xs transition-colors enabled:hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-40"
-          style={{ color: 'var(--color-text-secondary)' }}
-        >
-          <SquareTerminal className="size-3.5" />
-          {session ? 'Restart' : 'Terminal'}
-        </button>
-        <span
-          className="min-w-0 flex-1 truncate text-xs"
-          style={{ color: 'var(--color-text-muted)' }}
-          title={session?.cwd}
-        >
-          {session ? folderName(session.cwd) : ''}
-        </span>
-        {session && (
-          <button
-            type="button"
-            onClick={closeTerminal}
-            title="Close terminal"
-            className="rounded-md p-1 transition-colors hover:bg-surface-raised"
-            style={{ color: 'var(--color-text-muted)' }}
-          >
-            <X className="size-3.5" />
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={toggleRightPanel}
-          title="Hide panel"
-          className="rounded-md p-1 transition-colors hover:bg-surface-raised"
-          style={{ color: 'var(--color-text-muted)' }}
-        >
-          <PanelRightClose className="size-3.5" />
-        </button>
-      </div>
+      {showPluginPanes &&
+        activeSessionId &&
+        pluginPanes.map((pane) => {
+          const key = pluginSectionKey(pane.id);
+          const paneCollapsed = !!collapsedSections[key];
+          return (
+            <RightPanelSection
+              key={`${activeSessionId}:${pane.id}`}
+              title={pane.title}
+              collapsed={paneCollapsed}
+              onToggle={() => toggleSection(key)}
+              actions={
+                <button
+                  type="button"
+                  onClick={() => void api.agent?.closePluginPane(activeSessionId, pane.id)}
+                  title={`Close ${pane.title}`}
+                  className={headerButton}
+                  style={{ color: 'var(--color-text-muted)' }}
+                >
+                  <X className="size-3.5" />
+                </button>
+              }
+            >
+              <PluginPane sessionId={activeSessionId} paneId={pane.id} />
+            </RightPanelSection>
+          );
+        })}
 
-      {/* Body */}
-      <div className="min-h-0 flex-1">
+      <RightPanelSection
+        title="Terminal"
+        icon={<SquareTerminal className="size-3.5 shrink-0" />}
+        detail={session ? folderName(session.cwd) : undefined}
+        detailTitle={session?.cwd}
+        collapsed={terminalCollapsed}
+        onToggle={() => toggleSection(TERMINAL_SECTION_KEY)}
+        keepMounted
+        actions={
+          session && (
+            <>
+              <button
+                type="button"
+                onClick={openTerminal}
+                disabled={!canOpen}
+                title={openTitle}
+                className={headerButton}
+                style={{ color: 'var(--color-text-muted)' }}
+              >
+                <RotateCw className="size-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={closeTerminal}
+                title="Close terminal"
+                className={headerButton}
+                style={{ color: 'var(--color-text-muted)' }}
+              >
+                <X className="size-3.5" />
+              </button>
+            </>
+          )
+        }
+      >
         {session ? (
           <TerminalView
             key={session.key}
             api={terminalApi}
             cwd={session.cwd}
-            isVisible={!collapsed}
+            isVisible={!collapsed && !terminalCollapsed}
             onExit={handleExit}
             onError={handleError}
           />
@@ -194,7 +238,7 @@ export const RightPanel = (): React.JSX.Element | null => {
             </p>
           </div>
         )}
-      </div>
+      </RightPanelSection>
 
       {/* Resize handle */}
       <button

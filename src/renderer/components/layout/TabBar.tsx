@@ -412,7 +412,7 @@ export const TabBar = ({ paneId }: TabBarProps): React.JSX.Element => {
         {/* More menu (Search, Export, Settings) */}
         <MoreMenu activeTab={activeTab} activeTabHasSession={activeTabHasSession} />
 
-        {/* Right panel (terminal) toggle - rightmost pane only, Electron only */}
+        {/* Right panel (plugin panes + terminal) toggle - rightmost pane only, Electron only */}
         {isRightmostPane && isElectronMode() && (
           <button
             onClick={toggleRightPanel}
@@ -426,7 +426,7 @@ export const TabBar = ({ paneId }: TabBarProps): React.JSX.Element => {
                   : 'var(--color-text-muted)',
               backgroundColor: rightPanelHover ? 'var(--color-surface-raised)' : 'transparent',
             }}
-            title={rightPanelCollapsed ? 'Show terminal panel' : 'Hide terminal panel'}
+            title={rightPanelCollapsed ? 'Show right panel' : 'Hide right panel'}
           >
             <PanelRight className="size-4" />
           </button>

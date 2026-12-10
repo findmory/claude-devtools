@@ -5,6 +5,8 @@ import {
   reconcilePendingPrompts,
 } from '../../../src/renderer/store/slices/agentSlice';
 
+import { pluginSectionKey, TERMINAL_SECTION_KEY } from '../../../src/renderer/store/slices/uiSlice';
+
 import { createTestStore } from './storeTestUtils';
 
 const agentMock = vi.hoisted(() => ({
@@ -136,5 +138,53 @@ describe('plugin panes', () => {
     session = store.getState().agentSessions[SESSION]!;
     expect(session.pluginPanes).toEqual([]);
     expect(session.shownPluginPaneId).toBeNull();
+  });
+
+  it('shows the right panel and unfolds a pane when it opens', () => {
+    const store = createTestStore();
+    const key = pluginSectionKey(git.id);
+    store.getState().toggleRightPanelSection(key);
+    expect(store.getState().rightPanelCollapsed).toBe(true);
+    expect(store.getState().rightPanelCollapsedSections[key]).toBe(true);
+
+    store.getState().agentHandlePluginPanes({ sessionId: SESSION, panes: [git], shownId: null });
+    expect(store.getState().rightPanelCollapsed).toBe(false);
+    expect(store.getState().rightPanelCollapsedSections[key]).toBeUndefined();
+  });
+
+  it('leaves the panel alone on a roster that adds nothing', () => {
+    const store = createTestStore();
+    store.getState().agentHandlePluginPanes({ sessionId: SESSION, panes: [git], shownId: null });
+    store.getState().toggleRightPanel();
+    store.getState().toggleRightPanelSection(TERMINAL_SECTION_KEY);
+
+    store.getState().agentHandlePluginPanes({ sessionId: SESSION, panes: [git], shownId: null });
+    expect(store.getState().rightPanelCollapsed).toBe(true);
+    expect(store.getState().rightPanelCollapsedSections[TERMINAL_SECTION_KEY]).toBe(true);
+  });
+
+  it('unfolds a pane the CLI shows again, but not one shown because another closed', () => {
+    const store = createTestStore();
+    store.getState().agentHandlePluginPanes({
+      sessionId: SESSION,
+      panes: [git, other],
+      shownId: other.id,
+    });
+    store.getState().toggleRightPanelSection(pluginSectionKey(git.id));
+
+    // /git again: same roster, git becomes the shown pane
+    store.getState().agentHandlePluginPanes({
+      sessionId: SESSION,
+      panes: [git, other],
+      shownId: git.id,
+    });
+    expect(store.getState().rightPanelCollapsedSections[pluginSectionKey(git.id)]).toBeUndefined();
+
+    // Closing git moves the shown pane to notes; folded notes stays folded
+    store.getState().toggleRightPanelSection(pluginSectionKey(other.id));
+    store.getState().toggleRightPanel();
+    store.getState().agentHandlePluginPanes({ sessionId: SESSION, panes: [other], shownId: null });
+    expect(store.getState().rightPanelCollapsedSections[pluginSectionKey(other.id)]).toBe(true);
+    expect(store.getState().rightPanelCollapsed).toBe(true);
   });
 });

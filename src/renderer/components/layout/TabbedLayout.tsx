@@ -4,7 +4,7 @@
  * Layout structure:
  * - Sidebar (280px): Project dropdown + date-grouped sessions
  * - Main content: PaneContainer with one or more panes, each with TabBar + content
- * - Right panel (collapsible): embedded terminal
+ * - Right panel (collapsible): plugin panes and the terminal, stacked
  */
 
 import { isElectronMode } from '@renderer/api';
@@ -47,7 +47,7 @@ export const TabbedLayout = (): React.JSX.Element => {
         {/* Multi-pane content area */}
         <PaneContainer />
 
-        {/* Right panel - terminal (collapsible) */}
+        {/* Right panel - plugin panes + terminal, stacked (collapsible) */}
         <RightPanel />
       </div>
       <UpdateDialog />

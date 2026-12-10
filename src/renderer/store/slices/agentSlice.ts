@@ -14,6 +14,8 @@
 
 import { api } from '@renderer/api';
 
+import { pluginSectionKey } from './uiSlice';
+
 import type { AppState } from '../types';
 import type {
   AgentPermissionDecision,
@@ -306,6 +308,24 @@ export const createAgentSlice: StateCreator<AppState, [], [], AgentSlice> = (set
     },
 
     agentHandlePluginPanes: (paneState) => {
+      // A pane that just opened (or was just asked for again) must be seen:
+      // unfold its section in the right panel and show the panel.
+      const prev = get().agentSessions[paneState.sessionId];
+      const prevIds = new Set((prev?.pluginPanes ?? []).map((p) => p.id));
+      const reveal = paneState.panes.filter((p) => !prevIds.has(p.id)).map((p) => p.id);
+      // A close also moves the shown pane; that is not a request to see it.
+      const closed = paneState.panes.length < (prev?.pluginPanes.length ?? 0);
+      const shown = pickShownPane(paneState);
+      if (
+        !closed &&
+        shown &&
+        shown !== (prev?.shownPluginPaneId ?? null) &&
+        !reveal.includes(shown)
+      ) {
+        reveal.push(shown);
+      }
+      if (reveal.length > 0) get().revealRightPanelSections(reveal.map(pluginSectionKey));
+
       update(paneState.sessionId, (s) => ({
         ...s,
         pluginPanes: paneState.panes,
