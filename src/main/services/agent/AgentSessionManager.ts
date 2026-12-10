@@ -488,7 +488,8 @@ export class AgentSessionManager extends EventEmitter<AgentSessionManagerEvents>
   async interrupt(sessionId: string): Promise<void> {
     const runner = this.runners.get(sessionId);
     if (!runner) return;
-    patch(runner, { interrupted: true });
+    // Only flag a running turn; a stale flag would hide the next run's failure.
+    if (runner.state === 'running') patch(runner, { interrupted: true });
     try {
       await runner.query.interrupt();
     } catch (error) {
