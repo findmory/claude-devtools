@@ -113,6 +113,10 @@ export interface AgentSlice {
   agentMoveQueued: (sessionId: string, id: string, direction: 'up' | 'down') => void;
   /** Empty the queue and unpause it */
   agentClearQueue: (sessionId: string) => void;
+  /** Send a queued prompt now, into the running turn if there is one */
+  agentSendQueuedNow: (sessionId: string, cwd: string, id: string) => Promise<void>;
+  /** Unpause the queue and send the next prompt if the session is idle */
+  agentResumeQueue: (sessionId: string, cwd: string) => void;
 
   // Event handlers (called from initializeAgentListeners)
   agentHandleStatus: (status: AgentSessionStatus) => void;
@@ -177,6 +181,13 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+function toPromptInput(item: QueuedPrompt): AgentPromptInput {
+  return {
+    text: item.text,
+    images: item.images.map(({ mediaType, data }) => ({ mediaType, data })),
+  };
+}
+
 export const createAgentSlice: StateCreator<AppState, [], [], AgentSlice> = (set, get) => {
   const update = (sessionId: string, fn: (s: AgentSessionState) => AgentSessionState): void => {
     set((state) => ({
@@ -185,6 +196,44 @@ export const createAgentSlice: StateCreator<AppState, [], [], AgentSlice> = (set
         [sessionId]: fn(state.agentSessions[sessionId] ?? emptySession(sessionId)),
       },
     }));
+  };
+
+  /** Send the first queued prompt if the session is idle and the queue may run. */
+  const drainNext = async (sessionId: string): Promise<void> => {
+    const s = get().agentSessions[sessionId];
+    if (
+      !s ||
+      s.queuedPrompts.length === 0 ||
+      !s.lastCwd ||
+      s.queuePaused ||
+      s.queueDraining ||
+      s.status.state === 'running' ||
+      s.status.runningElsewhere
+    ) {
+      return;
+    }
+    const [item] = s.queuedPrompts;
+    const cwd = s.lastCwd;
+    update(sessionId, (x) => ({
+      ...x,
+      queueDraining: true,
+      queuedPrompts: x.queuedPrompts.filter((p) => p.id !== item.id),
+    }));
+    const ok = await get().agentSendPrompt(sessionId, cwd, toPromptInput(item));
+    update(sessionId, (x) =>
+      ok
+        ? {
+            ...x,
+            queueDraining: false,
+            queuePaused: x.queuedPrompts.length > 0 && x.queuePaused,
+          }
+        : {
+            ...x,
+            queueDraining: false,
+            queuePaused: true,
+            queuedPrompts: [item, ...x.queuedPrompts],
+          }
+    );
   };
 
   return {
@@ -220,6 +269,8 @@ export const createAgentSlice: StateCreator<AppState, [], [], AgentSlice> = (set
         ...s,
         pendingPrompts: [...s.pendingPrompts, prompt],
         sendError: null,
+        lastCwd: cwd,
+        interruptRequested: false,
       }));
       try {
         await agent.sendPrompt(sessionId, cwd, input);
@@ -249,6 +300,7 @@ export const createAgentSlice: StateCreator<AppState, [], [], AgentSlice> = (set
     },
 
     agentInterrupt: async (sessionId) => {
+      update(sessionId, (s) => ({ ...s, interruptRequested: true }));
       await api.agent?.interrupt(sessionId);
     },
 
@@ -311,13 +363,15 @@ export const createAgentSlice: StateCreator<AppState, [], [], AgentSlice> = (set
         images: prompt.images,
       };
       update(sessionId, (s) => ({ ...s, lastCwd: cwd, queuedPrompts: [...s.queuedPrompts, item] }));
+      // The run may have finished between the composer's check and this call.
+      void drainNext(sessionId);
     },
 
     agentRemoveQueued: (sessionId, id) => {
-      update(sessionId, (s) => ({
-        ...s,
-        queuedPrompts: s.queuedPrompts.filter((p) => p.id !== id),
-      }));
+      update(sessionId, (s) => {
+        const queuedPrompts = s.queuedPrompts.filter((p) => p.id !== id);
+        return { ...s, queuedPrompts, queuePaused: queuedPrompts.length > 0 && s.queuePaused };
+      });
     },
 
     agentMoveQueued: (sessionId, id, direction) => {
@@ -335,12 +389,43 @@ export const createAgentSlice: StateCreator<AppState, [], [], AgentSlice> = (set
       update(sessionId, (s) => ({ ...s, queuedPrompts: [], queuePaused: false }));
     },
 
+    agentSendQueuedNow: async (sessionId, cwd, id) => {
+      const s = get().agentSessions[sessionId];
+      const index = s?.queuedPrompts.findIndex((p) => p.id === id) ?? -1;
+      if (!s || index < 0) return;
+      const item = s.queuedPrompts[index];
+      update(sessionId, (x) => {
+        const queuedPrompts = x.queuedPrompts.filter((p) => p.id !== id);
+        return { ...x, queuedPrompts, queuePaused: queuedPrompts.length > 0 && x.queuePaused };
+      });
+      const ok = await get().agentSendPrompt(sessionId, cwd, toPromptInput(item));
+      if (!ok) {
+        update(sessionId, (x) => {
+          const next = [...x.queuedPrompts];
+          next.splice(Math.min(index, next.length), 0, item);
+          return { ...x, queuedPrompts: next };
+        });
+      }
+    },
+
+    agentResumeQueue: (sessionId, cwd) => {
+      update(sessionId, (s) => ({ ...s, queuePaused: false, lastCwd: cwd }));
+      void drainNext(sessionId);
+    },
+
     agentHandleStatus: (status) => {
       const { sessionId } = status;
+      const prev = get().agentSessions[sessionId];
+      const finished = prev?.status.state === 'running' && status.state === 'idle';
+      // An error, or the idle that follows an interrupt, pauses a non-empty queue.
+      const halted = status.state === 'error' || (finished && !!prev?.interruptRequested);
       update(sessionId, (s) => ({
         ...s,
         status,
         pendingPrompts: status.state === 'error' ? [] : s.pendingPrompts,
+        ...(halted
+          ? { interruptRequested: false, queuePaused: s.queuePaused || s.queuedPrompts.length > 0 }
+          : {}),
       }));
       if (status.state === 'idle') {
         // Normally the file watcher reconciles pending bubbles within a second. If a prompt
@@ -355,6 +440,9 @@ export const createAgentSlice: StateCreator<AppState, [], [], AgentSlice> = (set
           }
         }, PENDING_GRACE_MS);
       }
+      // After the grace block: its cutoff must be taken before the drained prompt's bubble
+      // is created, or that bubble could share the cutoff millisecond and be dropped.
+      if (finished && !halted) void drainNext(sessionId);
     },
 
     agentHandlePermission: (request) => {
