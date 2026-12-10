@@ -1,6 +1,6 @@
 /**
  * SessionContextMenu - Right-click context menu for sidebar session items.
- * Supports opening in current pane, new tab, and split right.
+ * Supports opening in current pane, new tab, split right, and delete.
  * Shows keyboard shortcut hints for actions that have them.
  */
 
@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { MAX_PANES } from '@renderer/types/panes';
 import { formatShortcut } from '@renderer/utils/stringUtils';
-import { Check, ClipboardCopy, Eye, EyeOff, Pin, PinOff, Terminal } from 'lucide-react';
+import { Check, ClipboardCopy, Eye, EyeOff, Pin, PinOff, Terminal, Trash2 } from 'lucide-react';
 
 interface SessionContextMenuProps {
   x: number;
@@ -25,6 +25,7 @@ interface SessionContextMenuProps {
   onSplitRightAndOpen: () => void;
   onTogglePin: () => void;
   onToggleHide: () => void;
+  onDelete: () => void;
 }
 
 export const SessionContextMenu = ({
@@ -40,6 +41,7 @@ export const SessionContextMenu = ({
   onSplitRightAndOpen,
   onTogglePin,
   onToggleHide,
+  onDelete,
 }: SessionContextMenuProps): React.JSX.Element => {
   const menuRef = useRef<HTMLDivElement>(null);
   const [copiedField, setCopiedField] = useState<'id' | 'command' | null>(null);
@@ -62,7 +64,7 @@ export const SessionContextMenu = ({
   }, [onClose]);
 
   const menuWidth = 240;
-  const menuHeight = 290;
+  const menuHeight = 330;
   const clampedX = Math.min(x, window.innerWidth - menuWidth - 8);
   const clampedY = Math.min(y, window.innerHeight - menuHeight - 8);
 
@@ -140,6 +142,13 @@ export const SessionContextMenu = ({
         }
         onClick={handleCopy(`claude --resume ${sessionId}`, 'command')}
       />
+      <div className="mx-2 my-1 border-t" style={{ borderColor: 'var(--color-border)' }} />
+      <MenuItem
+        label="Delete Session…"
+        icon={<Trash2 className="size-4" />}
+        onClick={handleClick(onDelete)}
+        danger
+      />
     </div>
   );
 };
@@ -150,19 +159,21 @@ const MenuItem = ({
   icon,
   onClick,
   disabled,
+  danger,
 }: {
   label: string;
   shortcut?: string;
   icon?: React.ReactNode;
   onClick: () => void;
   disabled?: boolean;
+  danger?: boolean;
 }): React.JSX.Element => {
   return (
     <button
       className="flex w-full items-center justify-between px-3 py-1.5 text-left text-sm transition-colors hover:bg-[var(--color-surface-raised)]"
       onClick={onClick}
       disabled={disabled}
-      style={{ opacity: disabled ? 0.4 : 1 }}
+      style={{ opacity: disabled ? 0.4 : 1, ...(danger ? { color: '#f87171' } : {}) }}
     >
       <span className="flex items-center gap-2">
         {icon}

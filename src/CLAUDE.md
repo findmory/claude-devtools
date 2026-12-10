@@ -19,7 +19,7 @@ Exposed API via `window.electronAPI`, organized by domain:
 
 | Domain | Methods | Examples |
 |--------|---------|---------|
-| Sessions | 10 | `getProjects()`, `getSessions()`, `getSessionsPaginated()`, `getSessionDetail()`, `getSessionMetrics()`, `getWaterfallData()`, `getSubagentDetail()`, `searchSessions()`, `getAppVersion()` |
+| Sessions | 11 | `getProjects()`, `getSessions()`, `getSessionsPaginated()`, `getSessionDetail()`, `getSessionMetrics()`, `deleteSession()`, `getWaterfallData()`, `getSubagentDetail()`, `searchSessions()`, `getAppVersion()` |
 | Repository | 2 | `getRepositoryGroups()`, `getWorktreeSessions()` |
 | Validation | 2 | `validatePath()`, `validateMentions()` |
 | CLAUDE.md | 3 | `readClaudeMdFiles()`, `readDirectoryClaudeMd()`, `readMentionedFile()` |
