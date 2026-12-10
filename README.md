@@ -52,6 +52,50 @@
 
 ---
 
+## This Fork
+
+This fork turns claude-devtools into a Claude Code client. You can send prompts to a session from the app and watch the replies arrive in the same view. The official downloads, Homebrew cask and Docker image above do not include these features. Build it from source with the steps below.
+
+**What it adds**
+
+- A prompt box under each session, sent through your installed `claude` (Claude Agent SDK)
+- `/` command menu with your skills, custom commands and built-ins, plus "Open in Terminal" to continue the session in Terminal
+- `@` mentions for files and folders in the session's project
+- Paste or drop images into a prompt
+- Shortcuts: Esc stops Claude, Up/Down recalls earlier prompts, Shift+Enter or Option+Enter adds a new line, Ctrl+C clears
+- Tab badges and notifications when a session finishes or needs approval
+- Sessions already running in a terminal stay read-only in the app
+
+Plan and progress: [`docs/plans/interactive-client.md`](docs/plans/interactive-client.md).
+
+**Requirements:** macOS, Node.js 20+, pnpm 10+ (via `corepack`), and Claude Code installed and signed in (`claude` on your PATH; run `/login` in a terminal if needed).
+
+**Run from source**
+
+```bash
+git clone git@github.com:findmory/claude-devtools.git
+cd claude-devtools
+corepack pnpm install
+corepack pnpm dev
+```
+
+**Build a local Mac app**
+
+```bash
+corepack pnpm install
+corepack pnpm build
+corepack pnpm exec electron-builder --mac --arm64 --dir --publish never
+```
+
+This creates `release/mac-arm64/claude-devtools.app`. Drag it into Applications. Rebuild after each `git pull`.
+
+- Do not use `pnpm dist:mac`. It uses `--publish always` and tries to upload to GitHub Releases.
+- The app is unsigned. The first time, right-click it and choose Open.
+- Quit the official claude-devtools before opening this build.
+- Builds are for your own machine. Do not share packaged builds, because the Claude Agent SDK is not licensed for redistribution.
+
+---
+
 ## The Problem
 
 **Claude Code started hiding what it does.**
