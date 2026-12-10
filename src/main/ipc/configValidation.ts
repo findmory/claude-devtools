@@ -192,6 +192,14 @@ function validateNotificationsSection(
   };
 }
 
+const DEFAULT_PERMISSION_MODES: ReadonlySet<string> = new Set([
+  'settings',
+  'default',
+  'acceptEdits',
+  'plan',
+  'auto',
+]);
+
 function validateGeneralSection(data: unknown): ValidationSuccess<'general'> | ValidationFailure {
   if (!isPlainObject(data)) {
     return { valid: false, error: 'general update must be an object' };
@@ -205,6 +213,7 @@ function validateGeneralSection(data: unknown): ValidationSuccess<'general'> | V
     'claudeRootPath',
     'autoExpandAIGroups',
     'useNativeTitleBar',
+    'defaultPermissionMode',
   ];
 
   const result: Partial<GeneralConfig> = {};
@@ -232,6 +241,15 @@ function validateGeneralSection(data: unknown): ValidationSuccess<'general'> | V
           return { valid: false, error: 'general.theme must be one of: dark, light, system' };
         }
         result.theme = value;
+        break;
+      case 'defaultPermissionMode':
+        if (!DEFAULT_PERMISSION_MODES.has(value as string)) {
+          return {
+            valid: false,
+            error: `general.defaultPermissionMode must be one of: ${[...DEFAULT_PERMISSION_MODES].join(', ')}`,
+          };
+        }
+        result.defaultPermissionMode = value as GeneralConfig['defaultPermissionMode'];
         break;
       case 'defaultTab':
         if (value !== 'dashboard' && value !== 'last-session') {

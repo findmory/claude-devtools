@@ -266,6 +266,8 @@ export interface AppConfig {
     autoExpandAIGroups: boolean;
     /** Whether to use the native OS title bar instead of the custom one (Linux/Windows) */
     useNativeTitleBar: boolean;
+    /** Mode new Claude processes start in. 'settings' follows Claude Code's permissions.defaultMode. */
+    defaultPermissionMode?: 'settings' | 'default' | 'acceptEdits' | 'plan' | 'auto';
   };
   /** Display and UI settings */
   display: {

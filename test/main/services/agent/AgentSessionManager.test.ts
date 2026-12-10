@@ -6,7 +6,7 @@ import {
   SIGN_IN_MESSAGE,
 } from '../../../../src/main/services/agent/AgentSessionManager';
 
-import type { AgentSessionStatus } from '../../../../src/shared/types/api';
+import type { AgentPermissionMode, AgentSessionStatus } from '../../../../src/shared/types/api';
 
 const SESSION = '11111111-2222-3333-4444-555555555555';
 const CWD = '/work/project';
@@ -176,11 +176,13 @@ describe('AgentSessionManager', () => {
   let manager: AgentSessionManager;
   let statuses: AgentSessionStatus[];
   let defaults: { permissionMode?: 'default' | 'acceptEdits' | 'plan'; model?: string };
+  let appMode: AgentPermissionMode | undefined;
 
   beforeEach(() => {
     fake = createFakeSdk();
     elsewhere = new Set();
     defaults = {};
+    appMode = undefined;
     manager = new AgentSessionManager({
       loadSdk: () => Promise.resolve(fake.sdk),
       resolveExecutable: () => Promise.resolve('/usr/local/bin/claude'),
@@ -188,6 +190,7 @@ describe('AgentSessionManager', () => {
       isDirectory: () => true,
       idleTimeoutMs: 60_000,
       readDefaults: () => defaults,
+      appDefaultMode: () => appMode,
     });
     statuses = [];
     manager.on('status', (s) => statuses.push(s));
@@ -465,6 +468,28 @@ describe('AgentSessionManager', () => {
       permissionMode: 'acceptEdits',
       model: 'opus',
     });
+  });
+
+  it('shows and starts in the app default mode over the settings default', async () => {
+    defaults = { permissionMode: 'acceptEdits', model: 'opus' };
+    appMode = 'auto';
+    manager.rememberCwd(SESSION, CWD);
+    expect(manager.getStatus(SESSION)).toMatchObject({ permissionMode: 'auto', model: 'opus' });
+
+    await manager.sendPrompt(SESSION, CWD, { text: 'hi' });
+    expect(fake.calls[0].options).toMatchObject({ permissionMode: 'auto' });
+  });
+
+  it('lets a mode picked for the session win over the app default', async () => {
+    appMode = 'auto';
+    await manager.setPermissionMode(SESSION, CWD, 'plan');
+    await manager.sendPrompt(SESSION, CWD, { text: 'hi' });
+    expect(fake.calls[0].options).toMatchObject({ permissionMode: 'plan' });
+  });
+
+  it('leaves the mode to the CLI when no app default is set', async () => {
+    await manager.sendPrompt(SESSION, CWD, { text: 'hi' });
+    expect(fake.calls[0].options.permissionMode).toBeUndefined();
   });
 
   it('tracks the mode and model the CLI reports', async () => {

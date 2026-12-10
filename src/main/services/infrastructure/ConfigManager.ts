@@ -183,6 +183,8 @@ export interface GeneralConfig {
   claudeRootPath: string | null;
   autoExpandAIGroups: boolean;
   useNativeTitleBar: boolean;
+  /** Mode new Claude processes start in. 'settings' follows Claude Code's permissions.defaultMode. */
+  defaultPermissionMode: 'settings' | 'default' | 'acceptEdits' | 'plan' | 'auto';
 }
 
 export interface DisplayConfig {
@@ -259,6 +261,7 @@ const DEFAULT_CONFIG: AppConfig = {
     claudeRootPath: null,
     autoExpandAIGroups: false,
     useNativeTitleBar: false,
+    defaultPermissionMode: 'settings',
   },
   display: {
     showTimestamps: true,
