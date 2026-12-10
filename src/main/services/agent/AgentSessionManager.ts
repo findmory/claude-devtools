@@ -19,10 +19,12 @@
  *   be drawn in the app (see pluginSurface.ts).
  */
 
+import { getProjectsBasePath } from '@main/utils/pathDecoder';
 import { createLogger } from '@shared/utils/logger';
 import { randomUUID } from 'crypto';
 import { EventEmitter } from 'events';
-import { statSync } from 'fs';
+import { existsSync, readdirSync, statSync } from 'fs';
+import { join } from 'path';
 
 import { toAgentCommands } from './commandCatalog';
 import { buildPermissionRequest, toPermissionResult } from './permissionRequests';
@@ -166,6 +168,21 @@ export interface AgentSessionManagerDeps {
   readDefaults?: (cwd: string) => SettingsDefaults;
   /** Mode the user picked in the app's settings; overrides Claude Code's defaultMode when set */
   appDefaultMode?: () => AgentPermissionMode | undefined;
+  /** Whether a session's JSONL file exists yet (injectable for tests) */
+  sessionFileExists?: (sessionId: string) => boolean;
+}
+
+/** True when <id>.jsonl exists in any project folder under ~/.claude/projects. */
+function defaultSessionFileExists(sessionId: string): boolean {
+  const base = getProjectsBasePath();
+  try {
+    return readdirSync(base, { withFileTypes: true }).some(
+      (entry) => entry.isDirectory() && existsSync(join(base, entry.name, `${sessionId}.jsonl`))
+    );
+  } catch {
+    // Unreadable projects folder: resuming is the old behavior
+    return true;
+  }
 }
 
 /** Async queue that feeds user messages into a streaming SDK query. */
@@ -292,6 +309,7 @@ export class AgentSessionManager extends EventEmitter<AgentSessionManagerEvents>
         ((p: string) => statSync(p, { throwIfNoEntry: false })?.isDirectory() ?? false),
       readDefaults: deps.readDefaults ?? ((cwd: string) => readSettingsDefaults(cwd)),
       appDefaultMode: deps.appDefaultMode ?? (() => undefined),
+      sessionFileExists: deps.sessionFileExists ?? defaultSessionFileExists,
     };
   }
 
@@ -700,7 +718,8 @@ export class AgentSessionManager extends EventEmitter<AgentSessionManagerEvents>
       prompt: input.iterate(),
       options: {
         cwd,
-        resume: sessionId,
+        // A session with no file yet is new: start it under this ID instead of resuming.
+        ...(this.deps.sessionFileExists(sessionId) ? { resume: sessionId } : { sessionId }),
         ...(executable ? { pathToClaudeCodeExecutable: executable } : {}),
         // Without an explicit mode the CLI starts in the user's permissions.defaultMode.
         ...(mode && SETTABLE_MODES.has(mode) ? { permissionMode: mode } : {}),

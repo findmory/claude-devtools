@@ -599,6 +599,29 @@ describe('tabSlice', () => {
     });
   });
 
+  describe('startNewSession', () => {
+    it('opens a draft tab with a fresh session ID and the project folder', () => {
+      store.getState().startNewSession('project-1', '/Users/me/project');
+
+      const tab = store.getState().openTabs[0];
+      expect(tab.type).toBe('session');
+      expect(tab.projectId).toBe('project-1');
+      expect(tab.newSessionCwd).toBe('/Users/me/project');
+      expect(tab.sessionId).toBeTruthy();
+      expect(store.getState().activeTabId).toBe(tab.id);
+      expect(store.getState().selectedSessionId).toBe(tab.sessionId);
+    });
+
+    it('opens a separate tab each time', () => {
+      store.getState().startNewSession('project-1', '/Users/me/project');
+      store.getState().startNewSession('project-1', '/Users/me/project');
+
+      const ids = store.getState().openTabs.map((t) => t.sessionId);
+      expect(ids).toHaveLength(2);
+      expect(ids[0]).not.toBe(ids[1]);
+    });
+  });
+
   describe('navigateToSession', () => {
     it('should open new tab if session not already open', () => {
       mockAPI.getSessionDetail.mockResolvedValue({

@@ -77,6 +77,8 @@ export interface TabSlice {
     fromSearch?: boolean,
     searchContext?: SearchNavigationContext
   ) => void;
+  /** Open a tab for a brand-new Claude session in cwd. Its file appears after the first prompt. */
+  startNewSession: (projectId: string, cwd: string) => void;
 }
 
 // =============================================================================
@@ -639,6 +641,18 @@ export const createTabSlice: StateCreator<AppState, [], [], TabSlice> = (set, ge
   setActiveProject: (projectId: string) => {
     set({ activeProjectId: projectId });
     get().selectProject(projectId);
+  },
+
+  startNewSession: (projectId: string, cwd: string) => {
+    const sessionId = generateUUID();
+    get().openTab({
+      type: 'session',
+      label: 'New session',
+      projectId,
+      sessionId,
+      newSessionCwd: cwd,
+    });
+    set({ selectedSessionId: sessionId });
   },
 
   // Navigate to a session (from search or other sources)

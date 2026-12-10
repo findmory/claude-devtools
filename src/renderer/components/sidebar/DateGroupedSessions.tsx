@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
+import { isElectronMode } from '@renderer/api';
 import { useStore } from '@renderer/store';
 import {
   getNonEmptyCategories,
@@ -23,6 +24,7 @@ import {
   Loader2,
   MessageSquareOff,
   Pin,
+  Plus,
   X,
 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
@@ -100,6 +102,35 @@ export const DateGroupedSessions = (): React.JSX.Element => {
       pinMultipleSessions: s.pinMultipleSessions,
     }))
   );
+
+  const startNewSession = useStore((s) => s.startNewSession);
+  // Folder of the selected project (or worktree), where a new session runs
+  const projectPath = useStore((s) => {
+    const id = s.selectedProjectId;
+    if (!id || s.activeContextId !== 'local') return null;
+    const project = s.projects.find((p) => p.id === id);
+    if (project) return project.path;
+    for (const group of s.repositoryGroups) {
+      const worktree = group.worktrees.find((w) => w.id === id);
+      if (worktree) return worktree.path;
+    }
+    return null;
+  });
+  const canStartSession = isElectronMode() && !!selectedProjectId && !!projectPath;
+  const handleNewSession = useCallback(() => {
+    if (selectedProjectId && projectPath) startNewSession(selectedProjectId, projectPath);
+  }, [selectedProjectId, projectPath, startNewSession]);
+  const newSessionButton = canStartSession ? (
+    <button
+      onClick={handleNewSession}
+      className="rounded p-0.5 transition-colors hover:bg-white/5"
+      title="New session"
+      aria-label="New session"
+      style={{ color: 'var(--color-text-muted)' }}
+    >
+      <Plus className="size-3.5" />
+    </button>
+  ) : null;
 
   const parentRef = useRef<HTMLDivElement>(null);
   const countRef = useRef<HTMLSpanElement>(null);
@@ -363,6 +394,16 @@ export const DateGroupedSessions = (): React.JSX.Element => {
           <MessageSquareOff className="mx-auto mb-2 size-8 opacity-50" />
           <p className="mb-2">No sessions found</p>
           <p className="text-xs opacity-70">This project has no sessions yet</p>
+          {canStartSession && (
+            <button
+              onClick={handleNewSession}
+              className="mx-auto mt-4 flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs transition-colors hover:bg-white/5"
+              style={{ borderColor: 'var(--color-border-emphasis)', color: 'var(--color-text)' }}
+            >
+              <Plus className="size-3.5" />
+              New session
+            </button>
+          )}
         </div>
       </div>
     );
@@ -389,6 +430,7 @@ export const DateGroupedSessions = (): React.JSX.Element => {
           ({sessions.length}
           {sessionsHasMore ? '+' : ''})
         </span>
+        {newSessionButton}
         {showCountTooltip &&
           sessionsHasMore &&
           countRef.current &&
