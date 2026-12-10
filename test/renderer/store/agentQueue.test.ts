@@ -149,12 +149,30 @@ describe('prompt queue: draining', () => {
     let release!: () => void;
     agentMock.sendPrompt.mockReturnValue(new Promise<void>((r) => (release = r)));
     setIdle(store);
-    setIdle(store);
-    release();
     await flush();
+    expect(agentMock.sendPrompt).toHaveBeenCalledTimes(1);
+    // A real running -> idle while the first drained send is still pending.
+    setRunning(store);
     setIdle(store);
     await flush();
     expect(agentMock.sendPrompt).toHaveBeenCalledTimes(1);
+    // So does resuming.
+    store.getState().agentResumeQueue(SESSION, CWD);
+    await flush();
+    expect(agentMock.sendPrompt).toHaveBeenCalledTimes(1);
+    release();
+    await flush();
+  });
+
+  it('unpauses after a successful drain of the last queued prompt', async () => {
+    store.getState().agentClearQueue(SESSION);
+    store.getState().agentQueuePrompt(SESSION, CWD, { text: 'last', images: [] });
+    store.getState().agentHandleStatus({ sessionId: SESSION, state: 'error', error: 'boom' });
+    expect(session(store).queuePaused).toBe(true);
+    store.getState().agentResumeQueue(SESSION, CWD);
+    await flush();
+    expect(queued(store)).toEqual([]);
+    expect(session(store).queuePaused).toBe(false);
   });
 
   it('pauses instead of sending when the run errors', async () => {
@@ -265,5 +283,28 @@ describe('prompt queue: send now', () => {
     const id = session(store).queuedPrompts[1].id;
     await store.getState().agentSendQueuedNow(SESSION, CWD, id);
     expect(queued(store)).toEqual(['a', 'b', 'c']);
+  });
+
+  function pauseWithQueue(): void {
+    store.getState().agentClearQueue(SESSION);
+    store.getState().agentQueuePrompt(SESSION, CWD, { text: 'solo', images: [] });
+    store.getState().agentHandleStatus({ sessionId: SESSION, state: 'error', error: 'boom' });
+    expect(session(store).queuePaused).toBe(true);
+  }
+
+  it('stays paused with the prompt queued when send now fails on a paused queue', async () => {
+    pauseWithQueue();
+    agentMock.sendPrompt.mockRejectedValue(new Error('nope'));
+    await store.getState().agentSendQueuedNow(SESSION, CWD, session(store).queuedPrompts[0].id);
+    expect(queued(store)).toEqual(['solo']);
+    expect(session(store).queuePaused).toBe(true);
+  });
+
+  it('unpauses when send now sends the last prompt of a paused queue', async () => {
+    pauseWithQueue();
+    agentMock.sendPrompt.mockResolvedValue(undefined);
+    await store.getState().agentSendQueuedNow(SESSION, CWD, session(store).queuedPrompts[0].id);
+    expect(queued(store)).toEqual([]);
+    expect(session(store).queuePaused).toBe(false);
   });
 });

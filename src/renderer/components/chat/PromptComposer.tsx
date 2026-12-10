@@ -37,6 +37,7 @@ import {
   isCaretOnLastLine,
   stepHistory,
 } from '@renderer/utils/composerInput';
+import { isMacOS } from '@renderer/utils/keyboardUtils';
 import { ArrowUp, Loader2, MonitorX, Send, Square, X } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 
@@ -51,6 +52,8 @@ import { useComposerMenu } from './useComposerMenu';
 
 import type { AgentSessionState } from '@renderer/store/slices/agentSlice';
 import type { AgentPermissionMode } from '@shared/types/api';
+
+const SEND_NOW_KEY = isMacOS() ? '⌘Enter' : 'Ctrl+Enter';
 
 interface PromptComposerProps {
   /** Tab hosting the session (for opening its context panel) */
@@ -611,7 +614,7 @@ export const PromptComposer = ({
                 rows={1}
                 placeholder={
                   isRunning
-                    ? 'Claude is working… Enter to queue · ⌘Enter to send now · Esc to stop'
+                    ? `Claude is working… Enter to queue · ${SEND_NOW_KEY} to send now · Esc to stop`
                     : 'Message Claude · / for commands · @ for files'
                 }
                 className="max-h-[200px] min-h-[24px] flex-1 resize-none bg-transparent text-sm leading-6 text-text placeholder:text-text-muted focus:outline-none"
@@ -621,7 +624,7 @@ export const PromptComposer = ({
                   <button
                     onClick={() => void sendText(text, images, true)}
                     disabled={!canSend}
-                    title="Send now, into the current turn (⌘Enter)"
+                    title={`Send now, into the current turn (${SEND_NOW_KEY})`}
                     aria-label="Send now"
                     className="flex size-7 shrink-0 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface hover:text-text disabled:opacity-30"
                   >

@@ -394,18 +394,19 @@ export const createAgentSlice: StateCreator<AppState, [], [], AgentSlice> = (set
       const index = s?.queuedPrompts.findIndex((p) => p.id === id) ?? -1;
       if (!s || index < 0) return;
       const item = s.queuedPrompts[index];
-      update(sessionId, (x) => {
-        const queuedPrompts = x.queuedPrompts.filter((p) => p.id !== id);
-        return { ...x, queuedPrompts, queuePaused: queuedPrompts.length > 0 && x.queuePaused };
-      });
+      update(sessionId, (x) => ({
+        ...x,
+        queuedPrompts: x.queuedPrompts.filter((p) => p.id !== id),
+      }));
       const ok = await get().agentSendPrompt(sessionId, cwd, toPromptInput(item));
-      if (!ok) {
-        update(sessionId, (x) => {
-          const next = [...x.queuedPrompts];
-          next.splice(Math.min(index, next.length), 0, item);
-          return { ...x, queuedPrompts: next };
-        });
-      }
+      update(sessionId, (x) => {
+        if (ok) {
+          return { ...x, queuePaused: x.queuedPrompts.length > 0 && x.queuePaused };
+        }
+        const next = [...x.queuedPrompts];
+        next.splice(Math.min(index, next.length), 0, item);
+        return { ...x, queuedPrompts: next, queuePaused: true };
+      });
     },
 
     agentResumeQueue: (sessionId, cwd) => {
@@ -434,14 +435,14 @@ export const createAgentSlice: StateCreator<AppState, [], [], AgentSlice> = (set
         setTimeout(() => {
           const current = get().agentSessions[sessionId];
           if (!current || current.status.state === 'running') return;
-          const remaining = current.pendingPrompts.filter((p) => p.sentAt > cutoff);
+          const remaining = current.pendingPrompts.filter((p) => p.sentAt >= cutoff);
           if (remaining.length !== current.pendingPrompts.length) {
             update(sessionId, (s) => ({ ...s, pendingPrompts: remaining }));
           }
         }, PENDING_GRACE_MS);
       }
-      // After the grace block: its cutoff must be taken before the drained prompt's bubble
-      // is created, or that bubble could share the cutoff millisecond and be dropped.
+      // After the grace block. The drained prompt's bubble is created in this same tick, so
+      // its sentAt can equal the cutoff; the grace filter keeps bubbles with sentAt >= cutoff.
       if (finished && !halted) void drainNext(sessionId);
     },
 
