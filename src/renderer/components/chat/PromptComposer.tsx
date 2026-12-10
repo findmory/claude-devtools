@@ -74,6 +74,11 @@ const EMPTY_STATE: Omit<AgentSessionState, 'status'> = {
   pluginPanes: [],
   shownPluginPaneId: null,
   pluginRevision: 0,
+  queuedPrompts: [],
+  queuePaused: false,
+  queueDraining: false,
+  interruptRequested: false,
+  lastCwd: null,
 };
 
 function isEditableTarget(target: EventTarget | null): boolean {

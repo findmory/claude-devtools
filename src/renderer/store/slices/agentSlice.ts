@@ -18,6 +18,7 @@ import { pluginSectionKey } from './uiSlice';
 
 import type { AppState } from '../types';
 import type {
+  AgentImageAttachment,
   AgentPermissionDecision,
   AgentPermissionMode,
   AgentPermissionRequest,
@@ -37,6 +38,21 @@ export interface PendingPrompt {
   sentAt: number;
 }
 
+/** An image attached to a queued prompt; same shape as the composer's ComposerImage. */
+export interface QueuedImage extends AgentImageAttachment {
+  id: string;
+  /** data: URL for the thumbnail */
+  url: string;
+  name: string;
+}
+
+/** A prompt waiting to be sent after the current run finishes. */
+export interface QueuedPrompt {
+  id: string;
+  text: string;
+  images: QueuedImage[];
+}
+
 export type AgentAttention = 'approval' | 'finished' | null;
 
 export interface AgentSessionState {
@@ -50,6 +66,16 @@ export interface AgentSessionState {
   shownPluginPaneId: string | null;
   /** Bumped when a plugin redraws; panes refetch their tree when it changes */
   pluginRevision: number;
+  /** Prompts waiting for the current run to finish, sent one per finished run */
+  queuedPrompts: QueuedPrompt[];
+  /** Set after an error, an interrupt or a failed send; nothing drains until Resume */
+  queuePaused: boolean;
+  /** True while the queue is sending its next prompt (stops a double send) */
+  queueDraining: boolean;
+  /** Set by agentInterrupt so the next idle is known to be an interrupt, not a clean finish */
+  interruptRequested: boolean;
+  /** Last cwd a prompt was sent or queued with; used when draining */
+  lastCwd: string | null;
 }
 
 export interface AgentSlice {
@@ -77,6 +103,16 @@ export interface AgentSlice {
   agentClearAttention: (sessionId: string) => void;
   /** Drop pending bubbles that have appeared in the JSONL (see reconcilePendingPrompts) */
   agentReconcilePending: (sessionId: string, userMessageTimes: number[]) => void;
+  /** Queue a prompt to send after the current run finishes */
+  agentQueuePrompt: (
+    sessionId: string,
+    cwd: string,
+    prompt: { text: string; images: QueuedImage[] }
+  ) => void;
+  agentRemoveQueued: (sessionId: string, id: string) => void;
+  agentMoveQueued: (sessionId: string, id: string, direction: 'up' | 'down') => void;
+  /** Empty the queue and unpause it */
+  agentClearQueue: (sessionId: string) => void;
 
   // Event handlers (called from initializeAgentListeners)
   agentHandleStatus: (status: AgentSessionStatus) => void;
@@ -120,6 +156,11 @@ function emptySession(sessionId: string): AgentSessionState {
     pluginPanes: [],
     shownPluginPaneId: null,
     pluginRevision: 0,
+    queuedPrompts: [],
+    queuePaused: false,
+    queueDraining: false,
+    interruptRequested: false,
+    lastCwd: null,
   };
 }
 
@@ -130,6 +171,7 @@ export function pickShownPane(state: PluginPanesState): string | null {
 }
 
 let pendingCounter = 0;
+let queuedCounter = 0;
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -260,6 +302,37 @@ export const createAgentSlice: StateCreator<AppState, [], [], AgentSlice> = (set
       if (next !== current.pendingPrompts) {
         update(sessionId, (s) => ({ ...s, pendingPrompts: next }));
       }
+    },
+
+    agentQueuePrompt: (sessionId, cwd, prompt) => {
+      const item: QueuedPrompt = {
+        id: `queued-${++queuedCounter}`,
+        text: prompt.text,
+        images: prompt.images,
+      };
+      update(sessionId, (s) => ({ ...s, lastCwd: cwd, queuedPrompts: [...s.queuedPrompts, item] }));
+    },
+
+    agentRemoveQueued: (sessionId, id) => {
+      update(sessionId, (s) => ({
+        ...s,
+        queuedPrompts: s.queuedPrompts.filter((p) => p.id !== id),
+      }));
+    },
+
+    agentMoveQueued: (sessionId, id, direction) => {
+      update(sessionId, (s) => {
+        const from = s.queuedPrompts.findIndex((p) => p.id === id);
+        const to = direction === 'up' ? from - 1 : from + 1;
+        if (from < 0 || to < 0 || to >= s.queuedPrompts.length) return s;
+        const next = [...s.queuedPrompts];
+        [next[from], next[to]] = [next[to], next[from]];
+        return { ...s, queuedPrompts: next };
+      });
+    },
+
+    agentClearQueue: (sessionId) => {
+      update(sessionId, (s) => ({ ...s, queuedPrompts: [], queuePaused: false }));
     },
 
     agentHandleStatus: (status) => {
