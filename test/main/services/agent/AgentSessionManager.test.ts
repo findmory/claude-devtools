@@ -175,12 +175,14 @@ describe('AgentSessionManager', () => {
   let elsewhere: Set<string>;
   let manager: AgentSessionManager;
   let statuses: AgentSessionStatus[];
+  let newSessions: Set<string>;
   let defaults: { permissionMode?: 'default' | 'acceptEdits' | 'plan'; model?: string };
   let appMode: AgentPermissionMode | undefined;
 
   beforeEach(() => {
     fake = createFakeSdk();
     elsewhere = new Set();
+    newSessions = new Set();
     defaults = {};
     appMode = undefined;
     manager = new AgentSessionManager({
@@ -191,6 +193,7 @@ describe('AgentSessionManager', () => {
       idleTimeoutMs: 60_000,
       readDefaults: () => defaults,
       appDefaultMode: () => appMode,
+      sessionFileExists: (id) => !newSessions.has(id),
     });
     statuses = [];
     manager.on('status', (s) => statuses.push(s));
@@ -213,6 +216,18 @@ describe('AgentSessionManager', () => {
     expect(options.settingSources).toEqual(['user', 'project', 'local']);
     expect(prompts).toEqual(['hello']);
     expect(manager.getStatus(SESSION).state).toBe('running');
+  });
+
+  it('starts a session with no file yet under its own ID instead of resuming', async () => {
+    newSessions.add(SESSION);
+    await manager.sendPrompt(SESSION, CWD, { text: 'hello' });
+    await flush();
+
+    const { options, prompts } = fake.calls[0];
+    expect(options.sessionId).toBe(SESSION);
+    expect(options.resume).toBeUndefined();
+    expect(options.cwd).toBe(CWD);
+    expect(prompts).toEqual(['hello']);
   });
 
   it('omits the executable when no installed CLI is found', async () => {
