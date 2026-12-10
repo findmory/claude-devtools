@@ -332,8 +332,8 @@ export const GeneralSection = ({
         />
       </SettingRow>
       <SettingRow
-        label="Expand AI responses by default"
-        description="Automatically expand each response turn when opening a transcript or receiving a new message"
+        label="Open Claude responses by default"
+        description="Open each response when you load a session or a new response arrives"
       >
         <SettingsToggle
           enabled={safeConfig.general.autoExpandAIGroups ?? false}
@@ -341,41 +341,52 @@ export const GeneralSection = ({
           disabled={saving}
         />
       </SettingRow>
-      <SettingRow
-        label="Open output by default"
-        description="Show Claude's text replies inside a response without clicking"
+      <div
+        className="ml-2 mt-3 border-l pl-4"
+        style={{ borderColor: 'var(--color-border-emphasis)' }}
       >
-        <SettingsToggle
-          enabled={safeConfig.display.expandOutput}
-          onChange={(v) => onDisplayToggle('expandOutput', v)}
+        <div
+          className="text-[11px] font-medium uppercase tracking-wide"
+          style={{ color: 'var(--color-text-muted)' }}
+        >
+          Inside a response
+        </div>
+        <SettingRow
+          label="Open output by default"
+          description="Show Claude's text replies inside a response without clicking"
+        >
+          <SettingsToggle
+            enabled={safeConfig.display.expandOutput}
+            onChange={(v) => onDisplayToggle('expandOutput', v)}
+            disabled={saving}
+          />
+        </SettingRow>
+        <SettingRow
+          label="Open thinking by default"
+          description="Show thinking blocks inside a response without clicking"
+        >
+          <SettingsToggle
+            enabled={safeConfig.display.expandThinking}
+            onChange={(v) => onDisplayToggle('expandThinking', v)}
+            disabled={saving}
+          />
+        </SettingRow>
+        <ToolDefaultsRow
+          selected={safeConfig.display.expandTools}
+          onChange={onExpandToolsChange}
           disabled={saving}
         />
-      </SettingRow>
-      <SettingRow
-        label="Open thinking by default"
-        description="Show thinking blocks inside a response without clicking"
-      >
-        <SettingsToggle
-          enabled={safeConfig.display.expandThinking}
-          onChange={(v) => onDisplayToggle('expandThinking', v)}
-          disabled={saving}
-        />
-      </SettingRow>
-      <ToolDefaultsRow
-        selected={safeConfig.display.expandTools}
-        onChange={onExpandToolsChange}
-        disabled={saving}
-      />
-      <SettingRow
-        label="Open subagents by default"
-        description="Show subagent runs inside a response without clicking"
-      >
-        <SettingsToggle
-          enabled={safeConfig.display.expandSubagents}
-          onChange={(v) => onDisplayToggle('expandSubagents', v)}
-          disabled={saving}
-        />
-      </SettingRow>
+        <SettingRow
+          label="Open subagents by default"
+          description="Show subagent runs inside a response without clicking"
+        >
+          <SettingsToggle
+            enabled={safeConfig.display.expandSubagents}
+            onChange={(v) => onDisplayToggle('expandSubagents', v)}
+            disabled={saving}
+          />
+        </SettingRow>
+      </div>
       <SettingRow
         label="Keep expanded after context navigation"
         description="Keep AI response groups expanded after navigating to them from the Visible Context panel"
