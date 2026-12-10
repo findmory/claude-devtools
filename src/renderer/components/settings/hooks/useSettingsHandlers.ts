@@ -30,6 +30,7 @@ interface SettingsHandlers {
   // General handlers
   handleGeneralToggle: (key: keyof AppConfig['general'], value: boolean) => void;
   handleThemeChange: (value: 'dark' | 'light' | 'system') => void;
+  handleDefaultPermissionModeChange: (value: 'settings' | 'default' | 'acceptEdits' | 'plan' | 'auto') => void;
   handleDefaultTabChange: (value: 'dashboard' | 'last-session') => void;
 
   // Notification handlers
@@ -78,6 +79,13 @@ export function useSettingsHandlers({
   const handleThemeChange = useCallback(
     (value: 'dark' | 'light' | 'system') => {
       void updateConfig('general', { theme: value });
+    },
+    [updateConfig]
+  );
+
+  const handleDefaultPermissionModeChange = useCallback(
+    (value: 'settings' | 'default' | 'acceptEdits' | 'plan' | 'auto') => {
+      void updateConfig('general', { defaultPermissionMode: value });
     },
     [updateConfig]
   );
@@ -297,6 +305,7 @@ export function useSettingsHandlers({
           claudeRootPath: null,
           autoExpandAIGroups: false,
           useNativeTitleBar: false,
+          defaultPermissionMode: 'settings',
         },
         display: {
           showTimestamps: true,
@@ -388,6 +397,7 @@ export function useSettingsHandlers({
   return {
     handleGeneralToggle,
     handleThemeChange,
+    handleDefaultPermissionModeChange,
     handleDefaultTabChange,
     handleNotificationToggle,
     handleSnooze,

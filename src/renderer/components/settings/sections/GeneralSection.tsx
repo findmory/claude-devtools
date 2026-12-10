@@ -8,6 +8,7 @@ import { api, isElectronMode } from '@renderer/api';
 import { confirm } from '@renderer/components/common/ConfirmDialog';
 import { useStore } from '@renderer/store';
 import { getFullResetState } from '@renderer/store/utils/stateResetHelpers';
+import { MODE_LABELS } from '@renderer/utils/agentModes';
 import { Check, Copy, FolderOpen, Laptop, Loader2, RotateCcw } from 'lucide-react';
 
 import {
@@ -23,6 +24,18 @@ import type { ClaudeRootInfo, WslClaudeRootCandidate } from '@shared/types';
 import type { HttpServerStatus } from '@shared/types/api';
 import type { AppConfig } from '@shared/types/notifications';
 
+// Mode new sessions start in. Labels match the composer's mode menu.
+const PERMISSION_MODE_OPTIONS: readonly {
+  value: SafeConfig['general']['defaultPermissionMode'];
+  label: string;
+}[] = [
+  { value: 'settings', label: 'From Claude Code settings' },
+  { value: 'default', label: MODE_LABELS.default },
+  { value: 'acceptEdits', label: MODE_LABELS.acceptEdits },
+  { value: 'plan', label: MODE_LABELS.plan },
+  { value: 'auto', label: MODE_LABELS.auto },
+];
+
 // Theme options
 const THEME_OPTIONS = [
   { value: 'dark', label: 'Dark' },
@@ -37,6 +50,9 @@ interface GeneralSectionProps {
   readonly onDisplayToggle: (key: keyof AppConfig['display'], value: boolean) => void;
   readonly onExpandToolsChange: (tools: string[]) => void;
   readonly onThemeChange: (value: 'dark' | 'light' | 'system') => void;
+  readonly onDefaultPermissionModeChange: (
+    value: SafeConfig['general']['defaultPermissionMode']
+  ) => void;
 }
 
 export const GeneralSection = ({
@@ -46,6 +62,7 @@ export const GeneralSection = ({
   onDisplayToggle,
   onExpandToolsChange,
   onThemeChange,
+  onDefaultPermissionModeChange,
 }: GeneralSectionProps): React.JSX.Element => {
   const [serverStatus, setServerStatus] = useState<HttpServerStatus>({
     running: false,
@@ -288,6 +305,23 @@ export const GeneralSection = ({
         </>
       )}
 
+      {isElectron && (
+        <>
+          <SettingsSectionHeader title="Sessions" />
+          <SettingRow
+            label="Default permission mode"
+            description="Mode a session starts in when the app runs Claude. You can still switch per session."
+          >
+            <SettingsSelect
+              value={safeConfig.general.defaultPermissionMode}
+              options={PERMISSION_MODE_OPTIONS}
+              onChange={onDefaultPermissionModeChange}
+              disabled={saving}
+            />
+          </SettingRow>
+        </>
+      )}
+
       <SettingsSectionHeader title="Appearance" />
       <SettingRow label="Theme" description="Choose your preferred color theme">
         <SettingsSelect
@@ -298,8 +332,8 @@ export const GeneralSection = ({
         />
       </SettingRow>
       <SettingRow
-        label="Expand AI responses by default"
-        description="Automatically expand each response turn when opening a transcript or receiving a new message"
+        label="Open Claude responses by default"
+        description="Open each response when you load a session or a new response arrives"
       >
         <SettingsToggle
           enabled={safeConfig.general.autoExpandAIGroups ?? false}
@@ -307,41 +341,52 @@ export const GeneralSection = ({
           disabled={saving}
         />
       </SettingRow>
-      <SettingRow
-        label="Open output by default"
-        description="Show Claude's text replies inside a response without clicking"
+      <div
+        className="ml-2 mt-3 border-l pl-4"
+        style={{ borderColor: 'var(--color-border-emphasis)' }}
       >
-        <SettingsToggle
-          enabled={safeConfig.display.expandOutput}
-          onChange={(v) => onDisplayToggle('expandOutput', v)}
+        <div
+          className="text-[11px] font-medium uppercase tracking-wide"
+          style={{ color: 'var(--color-text-muted)' }}
+        >
+          Inside a response
+        </div>
+        <SettingRow
+          label="Open output by default"
+          description="Show Claude's text replies inside a response without clicking"
+        >
+          <SettingsToggle
+            enabled={safeConfig.display.expandOutput}
+            onChange={(v) => onDisplayToggle('expandOutput', v)}
+            disabled={saving}
+          />
+        </SettingRow>
+        <SettingRow
+          label="Open thinking by default"
+          description="Show thinking blocks inside a response without clicking"
+        >
+          <SettingsToggle
+            enabled={safeConfig.display.expandThinking}
+            onChange={(v) => onDisplayToggle('expandThinking', v)}
+            disabled={saving}
+          />
+        </SettingRow>
+        <ToolDefaultsRow
+          selected={safeConfig.display.expandTools}
+          onChange={onExpandToolsChange}
           disabled={saving}
         />
-      </SettingRow>
-      <SettingRow
-        label="Open thinking by default"
-        description="Show thinking blocks inside a response without clicking"
-      >
-        <SettingsToggle
-          enabled={safeConfig.display.expandThinking}
-          onChange={(v) => onDisplayToggle('expandThinking', v)}
-          disabled={saving}
-        />
-      </SettingRow>
-      <ToolDefaultsRow
-        selected={safeConfig.display.expandTools}
-        onChange={onExpandToolsChange}
-        disabled={saving}
-      />
-      <SettingRow
-        label="Open subagents by default"
-        description="Show subagent runs inside a response without clicking"
-      >
-        <SettingsToggle
-          enabled={safeConfig.display.expandSubagents}
-          onChange={(v) => onDisplayToggle('expandSubagents', v)}
-          disabled={saving}
-        />
-      </SettingRow>
+        <SettingRow
+          label="Open subagents by default"
+          description="Show subagent runs inside a response without clicking"
+        >
+          <SettingsToggle
+            enabled={safeConfig.display.expandSubagents}
+            onChange={(v) => onDisplayToggle('expandSubagents', v)}
+            disabled={saving}
+          />
+        </SettingRow>
+      </div>
       <SettingRow
         label="Keep expanded after context navigation"
         description="Keep AI response groups expanded after navigating to them from the Visible Context panel"

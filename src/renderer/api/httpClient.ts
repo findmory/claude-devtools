@@ -246,6 +246,14 @@ export class HttpAPIClient implements ElectronAPI {
       `/api/projects/${encodeURIComponent(projectId)}/sessions/${encodeURIComponent(sessionId)}/metrics`
     );
 
+  deleteSession = async (
+    _projectId: string,
+    _sessionId: string
+  ): Promise<{ success: boolean; error?: string }> => {
+    console.warn('[HttpAPIClient] deleteSession is not available in browser mode');
+    return { success: false, error: 'Not available in browser mode' };
+  };
+
   getWaterfallData = (projectId: string, sessionId: string): Promise<WaterfallData | null> =>
     this.get<WaterfallData | null>(
       `/api/projects/${encodeURIComponent(projectId)}/sessions/${encodeURIComponent(sessionId)}/waterfall`

@@ -7,12 +7,14 @@
  * - get-session-detail: Get full session detail with subagents
  * - get-session-groups: Get conversation groups for a session
  * - get-session-metrics: Get metrics for a session
+ * - delete-session: Move a session's files to the system Trash
  */
 
 import { createLogger } from '@shared/utils/logger';
-import { type IpcMain, type IpcMainInvokeEvent } from 'electron';
+import { type IpcMain, type IpcMainInvokeEvent, shell } from 'electron';
+import * as path from 'path';
 
-import { DataCache } from '../services';
+import { ConfigManager, DataCache } from '../services';
 import {
   type ConversationGroup,
   type PaginatedSessionsResult,
@@ -57,6 +59,7 @@ export function registerSessionHandlers(ipcMain: IpcMain): void {
   ipcMain.handle('get-session-metrics', handleGetSessionMetrics);
   ipcMain.handle('get-waterfall-data', handleGetWaterfallData);
   ipcMain.handle('rename-session', handleRenameSession);
+  ipcMain.handle('delete-session', handleDeleteSession);
 
   logger.info('Session handlers registered');
 }
@@ -73,6 +76,7 @@ export function removeSessionHandlers(ipcMain: IpcMain): void {
   ipcMain.removeHandler('get-session-metrics');
   ipcMain.removeHandler('get-waterfall-data');
   ipcMain.removeHandler('rename-session');
+  ipcMain.removeHandler('delete-session');
 
   logger.info('Session handlers removed');
 }
@@ -445,5 +449,72 @@ async function handleGetWaterfallData(
   } catch (error) {
     logger.error(`Error in get-waterfall-data for ${projectId}/${sessionId}:`, error);
     return null;
+  }
+}
+
+/**
+ * Handler for 'delete-session' IPC call.
+ * Moves the session JSONL file and its sibling session directory (subagents,
+ * tool results) to the system Trash, then clears pin/hide entries and cache.
+ * Only supported for the local context; SSH sessions are rejected.
+ */
+async function handleDeleteSession(
+  _event: IpcMainInvokeEvent,
+  projectId: string,
+  sessionId: string
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const validatedProject = validateProjectId(projectId);
+    const validatedSession = validateSessionId(sessionId);
+    if (!validatedProject.valid || !validatedSession.valid) {
+      const error = validatedProject.error ?? validatedSession.error ?? 'Invalid parameters';
+      logger.error(`delete-session rejected: ${error}`);
+      return { success: false, error };
+    }
+
+    const context = registry.getActive();
+    if (context.type !== 'local') {
+      return { success: false, error: 'Deleting sessions is only supported for local sessions' };
+    }
+
+    const safeProjectId = validatedProject.value!;
+    const safeSessionId = validatedSession.value!;
+    const { projectScanner, dataCache } = context;
+    const fsProvider = projectScanner.getFileSystemProvider();
+
+    const sessionFile = projectScanner.getSessionPath(safeProjectId, safeSessionId);
+    const sessionDir = path.dirname(projectScanner.getSubagentsPath(safeProjectId, safeSessionId));
+
+    // Defensive: the session dir must be <projectDir>/<sessionId>, never the project dir itself
+    const projectDir = path.dirname(sessionFile);
+    if (
+      path.basename(sessionDir) !== safeSessionId ||
+      path.dirname(sessionDir) !== projectDir ||
+      sessionDir === projectDir
+    ) {
+      logger.error(`delete-session rejected: unexpected session dir ${sessionDir}`);
+      return { success: false, error: 'Unexpected session path' };
+    }
+
+    if (!(await fsProvider.exists(sessionFile))) {
+      return { success: false, error: 'Session file not found' };
+    }
+
+    await shell.trashItem(sessionFile);
+    if (await fsProvider.exists(sessionDir)) {
+      await shell.trashItem(sessionDir);
+    }
+
+    dataCache.invalidateSession(safeProjectId, safeSessionId);
+
+    const configManager = ConfigManager.getInstance();
+    configManager.unpinSession(safeProjectId, safeSessionId);
+    configManager.unhideSession(safeProjectId, safeSessionId);
+
+    logger.info(`Moved session ${safeSessionId} to Trash`);
+    return { success: true };
+  } catch (error) {
+    logger.error(`Error in delete-session for ${projectId}/${sessionId}:`, error);
+    return { success: false, error: error instanceof Error ? error.message : String(error) };
   }
 }

@@ -10,7 +10,7 @@ import { useStore } from '@renderer/store';
 import { buildPromptHistory } from '@renderer/utils/composerInput';
 import { selectTabCwd } from '@renderer/utils/sessionCwd';
 import { sanitizeDisplayContent } from '@shared/utils/contentSanitizer';
-import { AlertCircle, RefreshCw } from 'lucide-react';
+import { AlertCircle, MessageSquarePlus, RefreshCw } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 
 import { PromptComposer } from '../chat/PromptComposer';
@@ -46,6 +46,36 @@ const SessionTabBody = ({
   useEffect(() => {
     initTabUIState(tab.id);
   }, [tab.id, initTabUIState]);
+
+  // A session started from the app has no file until the first prompt lands.
+  // Once the sidebar lists it, load it like any other session.
+  const hasDetail = useStore((s) => !!s.tabSessionData[tab.id]?.sessionDetail);
+  const isDraft = !!tab.newSessionCwd && !hasDetail;
+  const draftListed = useStore(
+    (s) => isDraft && s.sessions.some((session) => session.id === tab.sessionId)
+  );
+  useEffect(() => {
+    if (draftListed && tab.projectId && tab.sessionId) {
+      void fetchSessionDetail(tab.projectId, tab.sessionId, tab.id);
+    }
+  }, [draftListed, fetchSessionDetail, tab.projectId, tab.sessionId, tab.id]);
+
+  if (isDraft) {
+    return (
+      <div className="flex flex-1 items-center justify-center bg-claude-dark-bg">
+        <div className="p-8 text-center">
+          <MessageSquarePlus className="mx-auto mb-4 size-10 text-claude-dark-text-secondary opacity-60" />
+          <h3 className="mb-2 text-lg font-medium text-claude-dark-text">New session</h3>
+          <p className="max-w-md break-all text-sm text-claude-dark-text-secondary">
+            {tab.newSessionCwd}
+          </p>
+          <p className="mt-2 text-xs text-claude-dark-text-secondary opacity-70">
+            Type a prompt below to start.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   // Only show loading/error states when this tab is active
   if (!isActive) {

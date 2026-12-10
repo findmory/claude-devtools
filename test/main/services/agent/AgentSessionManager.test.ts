@@ -6,7 +6,7 @@ import {
   SIGN_IN_MESSAGE,
 } from '../../../../src/main/services/agent/AgentSessionManager';
 
-import type { AgentSessionStatus } from '../../../../src/shared/types/api';
+import type { AgentPermissionMode, AgentSessionStatus } from '../../../../src/shared/types/api';
 
 const SESSION = '11111111-2222-3333-4444-555555555555';
 const CWD = '/work/project';
@@ -175,12 +175,16 @@ describe('AgentSessionManager', () => {
   let elsewhere: Set<string>;
   let manager: AgentSessionManager;
   let statuses: AgentSessionStatus[];
+  let newSessions: Set<string>;
   let defaults: { permissionMode?: 'default' | 'acceptEdits' | 'plan'; model?: string };
+  let appMode: AgentPermissionMode | undefined;
 
   beforeEach(() => {
     fake = createFakeSdk();
     elsewhere = new Set();
+    newSessions = new Set();
     defaults = {};
+    appMode = undefined;
     manager = new AgentSessionManager({
       loadSdk: () => Promise.resolve(fake.sdk),
       resolveExecutable: () => Promise.resolve('/usr/local/bin/claude'),
@@ -188,6 +192,8 @@ describe('AgentSessionManager', () => {
       isDirectory: () => true,
       idleTimeoutMs: 60_000,
       readDefaults: () => defaults,
+      appDefaultMode: () => appMode,
+      sessionFileExists: (id) => !newSessions.has(id),
     });
     statuses = [];
     manager.on('status', (s) => statuses.push(s));
@@ -210,6 +216,18 @@ describe('AgentSessionManager', () => {
     expect(options.settingSources).toEqual(['user', 'project', 'local']);
     expect(prompts).toEqual(['hello']);
     expect(manager.getStatus(SESSION).state).toBe('running');
+  });
+
+  it('starts a session with no file yet under its own ID instead of resuming', async () => {
+    newSessions.add(SESSION);
+    await manager.sendPrompt(SESSION, CWD, { text: 'hello' });
+    await flush();
+
+    const { options, prompts } = fake.calls[0];
+    expect(options.sessionId).toBe(SESSION);
+    expect(options.resume).toBeUndefined();
+    expect(options.cwd).toBe(CWD);
+    expect(prompts).toEqual(['hello']);
   });
 
   it('omits the executable when no installed CLI is found', async () => {
@@ -465,6 +483,28 @@ describe('AgentSessionManager', () => {
       permissionMode: 'acceptEdits',
       model: 'opus',
     });
+  });
+
+  it('shows and starts in the app default mode over the settings default', async () => {
+    defaults = { permissionMode: 'acceptEdits', model: 'opus' };
+    appMode = 'auto';
+    manager.rememberCwd(SESSION, CWD);
+    expect(manager.getStatus(SESSION)).toMatchObject({ permissionMode: 'auto', model: 'opus' });
+
+    await manager.sendPrompt(SESSION, CWD, { text: 'hi' });
+    expect(fake.calls[0].options).toMatchObject({ permissionMode: 'auto' });
+  });
+
+  it('lets a mode picked for the session win over the app default', async () => {
+    appMode = 'auto';
+    await manager.setPermissionMode(SESSION, CWD, 'plan');
+    await manager.sendPrompt(SESSION, CWD, { text: 'hi' });
+    expect(fake.calls[0].options).toMatchObject({ permissionMode: 'plan' });
+  });
+
+  it('leaves the mode to the CLI when no app default is set', async () => {
+    await manager.sendPrompt(SESSION, CWD, { text: 'hi' });
+    expect(fake.calls[0].options.permissionMode).toBeUndefined();
   });
 
   it('tracks the mode and model the CLI reports', async () => {

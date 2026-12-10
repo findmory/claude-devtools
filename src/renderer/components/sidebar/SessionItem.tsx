@@ -8,6 +8,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import { isElectronMode } from '@renderer/api';
+import { confirm } from '@renderer/components/common/ConfirmDialog';
 import { useStore } from '@renderer/store';
 import { getSessionTitle } from '@renderer/utils/sessionTitle';
 import { formatTokensCompact } from '@shared/utils/tokenFormatting';
@@ -151,6 +152,7 @@ export const SessionItem = React.memo(function SessionItem({
     toggleHideSession,
     renameSession,
     activeContextId,
+    deleteSession,
   } = useStore(
     useShallow((s) => ({
       openTab: s.openTab,
@@ -162,6 +164,7 @@ export const SessionItem = React.memo(function SessionItem({
       toggleHideSession: s.toggleHideSession,
       renameSession: s.renameSession,
       activeContextId: s.activeContextId,
+      deleteSession: s.deleteSession,
     }))
   );
 
@@ -296,6 +299,28 @@ export const SessionItem = React.memo(function SessionItem({
     }
   }, [activeProjectId, openTab, selectSession, session.id, sessionLabel, splitPane]);
 
+  const handleDelete = useCallback(async () => {
+    const ongoingWarning = session.isOngoing
+      ? ' This session looks like it is still running. Claude may recreate the file if it keeps writing.'
+      : '';
+    const confirmed = await confirm({
+      title: 'Delete session?',
+      message: `"${sessionLabel}" and its subagent files will be moved to the Trash. You can restore them from the Trash.${ongoingWarning}`,
+      confirmLabel: 'Move to Trash',
+      variant: 'danger',
+    });
+    if (!confirmed) return;
+
+    const result = await deleteSession(session.id);
+    if (!result.success) {
+      await confirm({
+        title: 'Could not delete session',
+        message: result.error ?? 'Unknown error',
+        confirmLabel: 'OK',
+      });
+    }
+  }, [deleteSession, session.id, session.isOngoing, sessionLabel]);
+
   // Height must match SESSION_HEIGHT (48px) in DateGroupedSessions.tsx for virtual scroll
   return (
     <>
@@ -414,6 +439,7 @@ export const SessionItem = React.memo(function SessionItem({
             onTogglePin={() => void togglePinSession(session.id)}
             onToggleHide={() => void toggleHideSession(session.id)}
             onRename={canRename ? startRename : undefined}
+            onDelete={() => void handleDelete()}
           />,
           document.body
         )}

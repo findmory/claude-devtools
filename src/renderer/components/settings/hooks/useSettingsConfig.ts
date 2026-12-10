@@ -32,6 +32,7 @@ export interface SafeConfig {
     claudeRootPath: string | null;
     autoExpandAIGroups: boolean;
     useNativeTitleBar: boolean;
+    defaultPermissionMode: 'settings' | 'default' | 'acceptEdits' | 'plan' | 'auto';
   };
   notifications: {
     enabled: boolean;
@@ -163,6 +164,7 @@ export function useSettingsConfig(): UseSettingsConfigReturn {
         claudeRootPath: displayConfig?.general?.claudeRootPath ?? null,
         autoExpandAIGroups: displayConfig?.general?.autoExpandAIGroups ?? false,
         useNativeTitleBar: displayConfig?.general?.useNativeTitleBar ?? false,
+        defaultPermissionMode: displayConfig?.general?.defaultPermissionMode ?? 'settings',
       },
       notifications: {
         enabled: displayConfig?.notifications?.enabled ?? true,

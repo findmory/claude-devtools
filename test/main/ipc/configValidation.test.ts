@@ -133,6 +133,20 @@ describe('configValidation', () => {
     expect(validateConfigUpdatePayload('display', { expandTools: [''] }).valid).toBe(false);
   });
 
+  it('accepts a default permission mode the app can start in', () => {
+    for (const mode of ['settings', 'default', 'acceptEdits', 'plan', 'auto']) {
+      const result = validateConfigUpdatePayload('general', { defaultPermissionMode: mode });
+      expect(result.valid).toBe(true);
+    }
+  });
+
+  it('rejects modes the app cannot start in', () => {
+    for (const mode of ['bypassPermissions', 'dontAsk', '', null]) {
+      const result = validateConfigUpdatePayload('general', { defaultPermissionMode: mode });
+      expect(result.valid).toBe(false);
+    }
+  });
+
   it('accepts valid display updates', () => {
     const result = validateConfigUpdatePayload('display', {
       compactMode: true,

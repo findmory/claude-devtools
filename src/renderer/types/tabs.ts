@@ -86,6 +86,9 @@ export interface Tab {
   /** Project ID (required when type === 'session', or when type === 'memory') */
   projectId?: string;
 
+  /** Folder of a session started from the app that has no JSONL file yet */
+  newSessionCwd?: string;
+
   /** Display name for the tab (max 50 chars) */
   label: string;
 

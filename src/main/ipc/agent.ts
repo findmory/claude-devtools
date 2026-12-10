@@ -15,6 +15,7 @@ import {
   resolveClaudeExecutable,
   SessionRegistry,
 } from '../services/agent';
+import { ConfigManager } from '../services/infrastructure/ConfigManager';
 
 import type {
   AgentPermissionDecision,
@@ -56,6 +57,11 @@ const registry = new SessionRegistry();
 const manager = new AgentSessionManager({
   resolveExecutable: resolveClaudeExecutable,
   registry,
+  // Settings > General > Sessions; 'settings' leaves Claude Code's own defaultMode in charge
+  appDefaultMode: () => {
+    const mode = ConfigManager.getInstance().getConfig().general.defaultPermissionMode;
+    return mode && mode !== 'settings' ? mode : undefined;
+  },
 });
 
 const fileSearch = new FileSearch();

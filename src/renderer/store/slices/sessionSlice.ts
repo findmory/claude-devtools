@@ -6,6 +6,8 @@ import { api } from '@renderer/api';
 import { truncateLabel } from '@renderer/types/tabs';
 import { createLogger } from '@shared/utils/logger';
 
+import { getAllTabs } from '../utils/paneHelpers';
+
 import type { AppState } from '../types';
 import type { Session, SessionSortMode } from '@renderer/types/data';
 import type { StateCreator } from 'zustand';
@@ -63,6 +65,8 @@ export interface SessionSlice {
   setSessionSortMode: (mode: SessionSortMode) => void;
   /** Toggle hide/unhide for a session */
   toggleHideSession: (sessionId: string) => Promise<void>;
+  /** Move a session's files to the Trash and remove it from the UI */
+  deleteSession: (sessionId: string) => Promise<{ success: boolean; error?: string }>;
   /** Bulk hide sessions */
   hideMultipleSessions: (sessionIds: string[]) => Promise<void>;
   /** Bulk unhide sessions */
@@ -431,6 +435,41 @@ export const createSessionSlice: StateCreator<AppState, [], [], SessionSlice> = 
       set({ hiddenSessionIds: previousHiddenIds });
       logger.error('toggleHideSession error:', error);
     }
+  },
+
+  // Delete a session: trash its files, then close its tabs and drop it from the list
+  deleteSession: async (sessionId: string) => {
+    const projectId = get().selectedProjectId;
+    if (!projectId) return { success: false, error: 'No project selected' };
+
+    let result: { success: boolean; error?: string };
+    try {
+      result = await api.deleteSession(projectId, sessionId);
+    } catch (error) {
+      logger.error('deleteSession error:', error);
+      result = { success: false, error: error instanceof Error ? error.message : String(error) };
+    }
+    if (!result.success) return result;
+
+    // Close every tab showing this session, in any pane
+    const tabIds = getAllTabs(get().paneLayout)
+      .filter((t) => t.type === 'session' && t.sessionId === sessionId)
+      .map((t) => t.id);
+    for (const tabId of tabIds) {
+      get().closeTab(tabId);
+    }
+
+    const state = get();
+    set({
+      sessions: state.sessions.filter((s) => s.id !== sessionId),
+      pinnedSessionIds: state.pinnedSessionIds.filter((id) => id !== sessionId),
+      hiddenSessionIds: state.hiddenSessionIds.filter((id) => id !== sessionId),
+      sidebarSelectedSessionIds: state.sidebarSelectedSessionIds.filter((id) => id !== sessionId),
+      ...(state.selectedSessionId === sessionId ? { selectedSessionId: null } : {}),
+    });
+    get()._sessionCache.delete(projectId);
+
+    return result;
   },
 
   // Bulk hide sessions
