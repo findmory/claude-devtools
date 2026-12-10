@@ -313,4 +313,53 @@ describe('sessionSlice', () => {
       expect(store.getState().sessionDetail?.session.id).toBe('session-2');
     });
   });
+
+  describe('deleteSession', () => {
+    beforeEach(() => {
+      store.setState({
+        selectedProjectId: 'project-1',
+        sessions: [{ id: 'session-1' }, { id: 'session-2' }] as never[],
+        pinnedSessionIds: ['session-1'],
+        hiddenSessionIds: ['session-1', 'session-2'],
+        selectedSessionId: 'session-1',
+      });
+    });
+
+    it('trashes the session, closes its tabs, and removes it from the list', async () => {
+      store.getState().openTab({
+        type: 'session',
+        sessionId: 'session-1',
+        projectId: 'project-1',
+        label: 'Doomed',
+      });
+      store.getState().openTab(
+        { type: 'session', sessionId: 'session-2', projectId: 'project-1', label: 'Keep' },
+        { forceNewTab: true }
+      );
+      expect(store.getState().openTabs).toHaveLength(2);
+
+      const result = await store.getState().deleteSession('session-1');
+
+      expect(result.success).toBe(true);
+      expect(mockAPI.deleteSession).toHaveBeenCalledWith('project-1', 'session-1');
+      const state = store.getState();
+      expect(state.openTabs.map((t) => (t.type === 'session' ? t.sessionId : null))).toEqual([
+        'session-2',
+      ]);
+      expect(state.sessions.map((s) => s.id)).toEqual(['session-2']);
+      expect(state.pinnedSessionIds).toEqual([]);
+      expect(state.hiddenSessionIds).toEqual(['session-2']);
+      expect(state.selectedSessionId).toBeNull();
+    });
+
+    it('leaves state untouched when the delete fails', async () => {
+      mockAPI.deleteSession.mockResolvedValue({ success: false, error: 'nope' });
+
+      const result = await store.getState().deleteSession('session-1');
+
+      expect(result).toEqual({ success: false, error: 'nope' });
+      expect(store.getState().sessions).toHaveLength(2);
+      expect(store.getState().pinnedSessionIds).toEqual(['session-1']);
+    });
+  });
 });

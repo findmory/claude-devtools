@@ -25,6 +25,11 @@ export interface MockElectronAPI {
       }>
     >
   >;
+  deleteSession: ReturnType<
+    typeof vi.fn<
+      (projectId: string, sessionId: string) => Promise<{ success: boolean; error?: string }>
+    >
+  >;
   getSessionDetail: ReturnType<
     typeof vi.fn<(projectId: string, sessionId: string) => Promise<SessionDetail | null>>
   >;
@@ -91,6 +96,7 @@ export function createMockElectronAPI(): MockElectronAPI {
       totalCount: 0,
     }),
     getSessionDetail: vi.fn().mockResolvedValue(null),
+    deleteSession: vi.fn().mockResolvedValue({ success: true }),
     getRepositoryGroups: vi.fn().mockResolvedValue([]),
     getWorktreeSessions: vi.fn().mockResolvedValue([]),
     getSubagentDetail: vi.fn().mockResolvedValue(null),

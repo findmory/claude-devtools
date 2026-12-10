@@ -635,6 +635,11 @@ export interface ElectronAPI {
     knownFingerprint?: string
   ) => Promise<SessionDetailResponse | null>;
   getSessionMetrics: (projectId: string, sessionId: string) => Promise<SessionMetrics | null>;
+  /** Move a session's files to the system Trash (local sessions only). */
+  deleteSession: (
+    projectId: string,
+    sessionId: string
+  ) => Promise<{ success: boolean; error?: string }>;
   getWaterfallData: (projectId: string, sessionId: string) => Promise<WaterfallData | null>;
   getSubagentDetail: (
     projectId: string,

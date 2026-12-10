@@ -203,6 +203,8 @@ const electronAPI: ElectronAPI = {
     ipcRenderer.invoke('get-session-detail', projectId, sessionId, knownFingerprint),
   getSessionMetrics: (projectId: string, sessionId: string) =>
     ipcRenderer.invoke('get-session-metrics', projectId, sessionId),
+  deleteSession: (projectId: string, sessionId: string) =>
+    ipcRenderer.invoke('delete-session', projectId, sessionId),
   getWaterfallData: (projectId: string, sessionId: string) =>
     ipcRenderer.invoke('get-waterfall-data', projectId, sessionId),
   getSubagentDetail: (projectId: string, sessionId: string, subagentId: string) =>
