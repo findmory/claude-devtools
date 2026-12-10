@@ -38,8 +38,12 @@ Rejected alternative: a queue in the main process, inside `AgentSessionManager`.
 renderer reload, but it needs new IPC channels for list, edit, reorder and remove, plus status events
 to keep the UI in sync. That is more moving parts for nothing the goals need.
 
-The main process does not change. `sendPrompt` already pushes into the streaming `InputQueue`
-whether or not a turn is running, so "send now" works as is.
+`sendPrompt` already pushes into the streaming `InputQueue` whether or not a turn is running.
+The main process needs one change. The CLI may run a mid-turn "send now" as its own turn, with
+its own `result`, and today every `result` sets the runner to idle. The SDK result carries
+`queued_turn_count`: above 0 means more turns follow. `AgentSessionManager` stays `running`
+while that count is above 0 (and the run did not fail or get interrupted), so the renderer only
+sees idle once the CLI is truly done.
 
 ## State
 

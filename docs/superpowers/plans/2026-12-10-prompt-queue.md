@@ -4,7 +4,7 @@
 
 **Goal:** Let the user queue prompts while Claude is running (sent one per finished run), or send a prompt now to steer the running turn.
 
-**Architecture:** The queue lives per session in the renderer's Zustand `agentSlice`. A `running → idle` status change sends the next queued prompt through the existing `agentSendPrompt`. Errors, interrupts and failed sends pause the queue. The main process does not change. A new `PromptQueue` component shows the queue above the composer.
+**Architecture:** The queue lives per session in the renderer's Zustand `agentSlice`. A `running → idle` status change sends the next queued prompt through the existing `agentSendPrompt`. Errors, interrupts and failed sends pause the queue. The main process changes in one place (Task 0): it stays `running` while the CLI reports more queued turns, so a mid-turn "send now" can't cause an early idle. A new `PromptQueue` component shows the queue above the composer.
 
 **Tech Stack:** Electron 28, React 18, TypeScript 5, Zustand 4, Tailwind 3, Vitest (happy-dom), lucide-react icons.
 
@@ -33,6 +33,72 @@
 | `test/renderer/store/sessionSlice.test.ts` | One new test for that |
 | `src/renderer/components/chat/PromptQueue.tsx` | New. Queue list UI |
 | `src/renderer/components/chat/PromptComposer.tsx` | Enter queues while running, Cmd+Enter / Send now steers, renders `PromptQueue` |
+
+---
+
+### Task 0: Stay "running" while the CLI has more turns queued
+
+**Why:** "Send now" pushes a prompt into the running session. The CLI may fold it into the current turn, or run it as its own turn with its own `result`. Today every `result` sets the runner to `idle` (`AgentSessionManager.ts`, the `msg.type === 'result'` branch of `handleMessage`). If the steer gets its own turn, the app shows idle while the CLI is still working, and the renderer queue would send the next prompt too early. The SDK's result message carries `queued_turn_count` (`sdk.d.ts`): "Greater than 0 means at least one more user turn (and result) follows without further input". Stay `running` in that case.
+
+**Files:**
+- Modify: `src/main/services/agent/AgentSessionManager.ts` (the `if (msg.type === 'result')` block in `handleMessage`)
+- Modify: `test/main/services/agent/AgentSessionManager.test.ts`
+
+**Interfaces:**
+- Produces: a `result` with `queued_turn_count > 0` and no failure does not emit `idle`. The runner stays `running` until a result with `queued_turn_count` 0 or absent. Failures and interrupts behave as before.
+
+- [ ] **Step 1: Write the failing test**
+
+Add next to `it('goes idle on a successful result and reports failures', ...)`:
+
+```ts
+  it('stays running while the CLI reports more queued turns', async () => {
+    await manager.sendPrompt(SESSION, CWD, { text: 'one' });
+    await manager.sendPrompt(SESSION, CWD, { text: 'steer' });
+    fake.calls[0].push({ type: 'result', subtype: 'success', queued_turn_count: 1 });
+    await flush();
+    expect(manager.getStatus(SESSION).state).toBe('running');
+
+    fake.calls[0].push({ type: 'result', subtype: 'success', queued_turn_count: 0 });
+    await flush();
+    expect(manager.getStatus(SESSION).state).toBe('idle');
+  });
+```
+
+If the fake's `push` is typed narrowly and rejects `queued_turn_count`, cast the message the way the other tests in this file do for extra fields (`as never` or the file's local helper type).
+
+- [ ] **Step 2: Run it to check it fails**
+
+Run: `corepack pnpm vitest run test/main/services/agent/AgentSessionManager.test.ts -t "more queued turns"`
+Expected: FAIL. The state is `idle` after the first result.
+
+- [ ] **Step 3: Implement**
+
+In the `if (msg.type === 'result')` block, after `error` is computed and before `patch(runner, { interrupted: false, authError: false });`, add:
+
+```ts
+      // The CLI already holds more user turns (e.g. a prompt sent mid-turn); it keeps working.
+      const moreQueued = (msg as { queued_turn_count?: number }).queued_turn_count ?? 0;
+      if (!failed && !runner.interrupted && moreQueued > 0) return;
+```
+
+If `msg.queued_turn_count` type-checks directly on the SDK's result type, use it without the cast.
+
+- [ ] **Step 4: Run the tests**
+
+Run: `corepack pnpm vitest run test/main/services/agent/AgentSessionManager.test.ts`
+Expected: all PASS.
+Run: `corepack pnpm typecheck`
+Expected: no errors.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add src/main/services/agent/AgentSessionManager.ts test/main/services/agent/AgentSessionManager.test.ts
+git commit -m "fix: stay running while the CLI has more turns queued
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+```
 
 ---
 
@@ -603,10 +669,12 @@ function toPromptInput(item: QueuedPrompt): AgentPromptInput {
           ? { interruptRequested: false, queuePaused: s.queuePaused || s.queuedPrompts.length > 0 }
           : {}),
       }));
-      if (finished && !halted) void drainNext(sessionId);
       if (status.state === 'idle') {
         // ...existing grace-period setTimeout block, unchanged...
       }
+      // After the grace block: its cutoff must be taken before the drained prompt's bubble
+      // is created, or that bubble could share the cutoff millisecond and be dropped.
+      if (finished && !halted) void drainNext(sessionId);
     },
 ```
 
