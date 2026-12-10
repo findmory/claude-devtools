@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  getAgentActivity,
   pickShownPane,
   reconcilePendingPrompts,
 } from '../../../src/renderer/store/slices/agentSlice';
@@ -28,6 +29,52 @@ vi.mock('@renderer/api', () => ({
 }));
 
 const SESSION = 's1';
+
+describe('getAgentActivity', () => {
+  const base = {
+    status: { sessionId: SESSION, state: 'idle' as const },
+    permissions: [],
+    pendingPrompts: [],
+    attention: null,
+    sendError: null,
+    pluginPanes: [],
+    shownPluginPaneId: null,
+    pluginRevision: 0,
+  };
+  const question = {
+    kind: 'question',
+    sessionId: SESSION,
+    requestId: 'r1',
+    title: 'Claude has a question',
+    questions: [],
+  } as never;
+
+  it('is null for unknown or idle sessions', () => {
+    expect(getAgentActivity(undefined)).toBeNull();
+    expect(getAgentActivity(base)).toBeNull();
+  });
+
+  it('is working while running', () => {
+    expect(getAgentActivity({ ...base, status: { sessionId: SESSION, state: 'running' } })).toBe(
+      'working'
+    );
+  });
+
+  it('is waiting when a request is pending, even while running', () => {
+    expect(
+      getAgentActivity({
+        ...base,
+        status: { sessionId: SESSION, state: 'running' },
+        permissions: [question],
+      })
+    ).toBe('waiting');
+    expect(getAgentActivity({ ...base, attention: 'approval' })).toBe('waiting');
+  });
+
+  it('is finished when a run ended unseen', () => {
+    expect(getAgentActivity({ ...base, attention: 'finished' })).toBe('finished');
+  });
+});
 
 describe('reconcilePendingPrompts', () => {
   const pending = [
