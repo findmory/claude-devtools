@@ -13,7 +13,6 @@ import { sanitizeDisplayContent } from '@shared/utils/contentSanitizer';
 import { AlertCircle, RefreshCw } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 
-import { PluginPane } from '../chat/PluginPane';
 import { PromptComposer } from '../chat/PromptComposer';
 
 import { MiddlePanel } from './MiddlePanel';
@@ -109,8 +108,8 @@ const SessionTabBody = ({
 };
 
 /**
- * Session tab with a prompt composer docked at the bottom, and plugin panes
- * (e.g. /git) docked on the right beside both.
+ * Session tab with a prompt composer docked at the bottom. Plugin panes
+ * (e.g. /git) show in the window's right panel (RightPanel).
  * The composer sits outside the loading/error branches so typed text and run
  * state survive session refreshes. `data-session-tab-root` scopes the
  * `--composer-overlay` CSS variable the composer publishes for the chat.
@@ -157,7 +156,6 @@ export const SessionTabContent = ({
           />
         )}
       </div>
-      {canPrompt && tab.sessionId && <PluginPane sessionId={tab.sessionId} />}
     </div>
   );
 };
