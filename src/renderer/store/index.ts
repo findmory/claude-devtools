@@ -5,6 +5,7 @@
 import { api } from '@renderer/api';
 import { create } from 'zustand';
 
+import { createAgentSlice } from './slices/agentSlice';
 import { createConfigSlice } from './slices/configSlice';
 import { createConnectionSlice } from './slices/connectionSlice';
 import { createContextSlice } from './slices/contextSlice';
@@ -47,6 +48,7 @@ export const useStore = create<AppState>()((...args) => ({
   ...createContextSlice(...args),
   ...createUpdateSlice(...args),
   ...createMemorySlice(...args),
+  ...createAgentSlice(...args),
 }));
 
 // =============================================================================

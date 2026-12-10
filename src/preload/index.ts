@@ -2,8 +2,11 @@ import { WINDOW_ZOOM_FACTOR_CHANGED_CHANNEL } from '@shared/constants';
 import { contextBridge, ipcRenderer } from 'electron';
 
 import {
+  AGENT_CLOSE_SESSION,
+  AGENT_FOCUS_SESSION,
   AGENT_GET_STATE,
   AGENT_INTERRUPT,
+  AGENT_NOTIFY,
   AGENT_PERMISSION,
   AGENT_PERMISSION_RESOLVED,
   AGENT_RESPOND_PERMISSION,
@@ -577,6 +580,20 @@ const electronAPI: ElectronAPI = {
       ipcRenderer.on(AGENT_PERMISSION_RESOLVED, listener);
       return (): void => {
         ipcRenderer.removeListener(AGENT_PERMISSION_RESOLVED, listener);
+      };
+    },
+    closeSession: async (sessionId: string): Promise<void> => {
+      await invokeIpcWithResult<void>(AGENT_CLOSE_SESSION, sessionId);
+    },
+    notify: async (sessionId: string, title: string, body: string): Promise<void> => {
+      await invokeIpcWithResult<void>(AGENT_NOTIFY, sessionId, title, body);
+    },
+    onFocusSession: (callback: (sessionId: string) => void): (() => void) => {
+      const listener = (_e: Electron.IpcRendererEvent, sessionId: string): void =>
+        callback(sessionId);
+      ipcRenderer.on(AGENT_FOCUS_SESSION, listener);
+      return (): void => {
+        ipcRenderer.removeListener(AGENT_FOCUS_SESSION, listener);
       };
     },
   },

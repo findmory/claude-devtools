@@ -5,6 +5,7 @@ import { ContextSwitchOverlay } from './components/common/ContextSwitchOverlay';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { TabbedLayout } from './components/layout/TabbedLayout';
 import { useTheme } from './hooks/useTheme';
+import { initializeAgentListeners } from './store/agentListeners';
 import { api } from './api';
 import { initializeNotificationListeners, useStore } from './store';
 
@@ -38,6 +39,12 @@ export const App = (): React.JSX.Element => {
   // Initialize IPC event listeners (notifications, file changes)
   useEffect(() => {
     const cleanup = initializeNotificationListeners();
+    return cleanup;
+  }, []);
+
+  // Agent events (prompt runs, permission requests) and tab-close → stop CLI process
+  useEffect(() => {
+    const cleanup = initializeAgentListeners();
     return cleanup;
   }, []);
 

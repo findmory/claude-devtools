@@ -351,6 +351,8 @@ export interface AgentSessionStatus {
   /** running: a prompt is being processed; idle: waiting for input */
   state: 'idle' | 'running' | 'error';
   error?: string;
+  /** The session is open in another Claude Code process (e.g. a terminal); the app must not drive it */
+  runningElsewhere?: boolean;
 }
 
 export interface AgentPermissionRequest {
@@ -376,6 +378,11 @@ export interface AgentAPI {
   onPermissionResolved: (
     callback: (data: { sessionId: string; requestId: string }) => void
   ) => () => void;
+  /** Stop the session's CLI process (e.g. when its last tab closes) */
+  closeSession: (sessionId: string) => Promise<void>;
+  /** Show a native notification; clicking it emits onFocusSession */
+  notify: (sessionId: string, title: string, body: string) => Promise<void>;
+  onFocusSession: (callback: (sessionId: string) => void) => () => void;
 }
 
 // =============================================================================

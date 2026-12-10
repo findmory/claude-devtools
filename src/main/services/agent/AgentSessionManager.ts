@@ -1,13 +1,17 @@
 /**
  * AgentSessionManager - Drives Claude Code sessions from the app via the
- * Claude Agent SDK (POC).
+ * Claude Agent SDK.
  *
  * One long-lived SDK query per session, fed by a streaming input queue so
  * follow-up prompts reuse the same process. Each query resumes an existing
  * session ID, so the CLI keeps appending to the same JSONL file and the
  * existing FileWatcher → chat view pipeline renders the conversation live.
  *
- * Permission prompts are routed to the renderer through `canUseTool`.
+ * - Runs the user's installed `claude` when found (same version as the terminal).
+ * - Refuses to drive a session that is running in another process.
+ * - Stops a session's process after it has been idle for a while, or when the
+ *   app closes the session; the next prompt resumes it transparently.
+ * - Routes permission prompts to the renderer through `canUseTool`.
  */
 
 import { createLogger } from '@shared/utils/logger';
@@ -28,7 +32,25 @@ const logger = createLogger('Service:AgentSessionManager');
 
 const SESSION_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-type AgentSdk = typeof AgentSdkModule;
+/** Stop a session's CLI process after this long with nothing running or pending. */
+export const DEFAULT_IDLE_TIMEOUT_MS = 30 * 60 * 1000;
+
+type AgentSdk = Pick<typeof AgentSdkModule, 'query'>;
+
+/** Minimal view of SessionRegistry the manager needs (injectable for tests). */
+export interface RunningElsewhereSource {
+  isRunningElsewhere: (sessionId: string) => boolean;
+  refresh: () => Promise<void>;
+}
+
+export interface AgentSessionManagerDeps {
+  loadSdk?: () => Promise<AgentSdk>;
+  resolveExecutable?: () => Promise<string | undefined>;
+  registry?: RunningElsewhereSource;
+  idleTimeoutMs?: number;
+  /** Directory check for the session cwd (injectable for tests) */
+  isDirectory?: (path: string) => boolean;
+}
 
 /** Async queue that feeds user messages into a streaming SDK query. */
 class InputQueue {
@@ -82,9 +104,16 @@ interface Runner {
   cwd: string;
   query: Query;
   input: InputQueue;
-  status: AgentSessionStatus;
+  state: AgentSessionStatus['state'];
+  error?: string;
   /** Set by interrupt() so the resulting error result is not shown as a failure */
   interrupted: boolean;
+  idleTimer: NodeJS.Timeout | null;
+}
+
+/** Runners are mutable records owned by the manager. */
+function patch(runner: Runner, changes: Partial<Runner>): void {
+  Object.assign(runner, changes);
 }
 
 export interface AgentSessionManagerEvents {
@@ -97,16 +126,34 @@ export class AgentSessionManager extends EventEmitter<AgentSessionManagerEvents>
   private runners = new Map<string, Runner>();
   private pending = new Map<string, PendingPermission>();
   private sdk: AgentSdk | null = null;
+  private readonly deps: Required<Omit<AgentSessionManagerDeps, 'registry'>> & {
+    registry: RunningElsewhereSource | null;
+  };
 
-  private async loadSdk(): Promise<AgentSdk> {
-    // Externalized ESM package (see electron.vite.config.ts); loaded lazily so a
-    // missing SDK never breaks app startup.
-    this.sdk ??= await import('@anthropic-ai/claude-agent-sdk');
-    return this.sdk;
+  constructor(deps: AgentSessionManagerDeps = {}) {
+    super();
+    this.deps = {
+      // Externalized ESM package (see electron.vite.config.ts); loaded lazily so a
+      // missing SDK never breaks app startup.
+      loadSdk: deps.loadSdk ?? (() => import('@anthropic-ai/claude-agent-sdk')),
+      resolveExecutable: deps.resolveExecutable ?? (() => Promise.resolve(undefined)),
+      registry: deps.registry ?? null,
+      idleTimeoutMs: deps.idleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT_MS,
+      isDirectory:
+        deps.isDirectory ??
+        ((p: string) => statSync(p, { throwIfNoEntry: false })?.isDirectory() ?? false),
+    };
   }
 
   getStatus(sessionId: string): AgentSessionStatus {
-    return this.runners.get(sessionId)?.status ?? { sessionId, state: 'idle' };
+    const runner = this.runners.get(sessionId);
+    return {
+      sessionId,
+      state: runner?.state ?? 'idle',
+      error: runner?.error,
+      // A session the app is driving is never "elsewhere" from the app's point of view.
+      runningElsewhere: !runner && (this.deps.registry?.isRunningElsewhere(sessionId) ?? false),
+    };
   }
 
   getPendingPermissions(sessionId: string): AgentPermissionRequest[] {
@@ -115,14 +162,25 @@ export class AgentSessionManager extends EventEmitter<AgentSessionManagerEvents>
       .map((p) => p.request);
   }
 
+  /** Sessions with a live CLI process started by the app. */
+  getActiveSessionIds(): string[] {
+    return [...this.runners.keys()];
+  }
+
   async sendPrompt(sessionId: string, cwd: string, text: string): Promise<void> {
     if (!SESSION_ID_RE.test(sessionId)) throw new Error('Invalid session ID');
     if (!text.trim()) throw new Error('Prompt is empty');
 
     let runner = this.runners.get(sessionId);
     if (!runner) {
-      if (!statSync(cwd, { throwIfNoEntry: false })?.isDirectory()) {
+      if (!this.deps.isDirectory(cwd)) {
         throw new Error(`Working directory not found: ${cwd}`);
+      }
+      await this.deps.registry?.refresh();
+      if (this.deps.registry?.isRunningElsewhere(sessionId)) {
+        throw new Error(
+          'This session is running in another Claude Code process. Close it there to continue here.'
+        );
       }
       runner = await this.startRunner(sessionId, cwd);
     }
@@ -133,13 +191,13 @@ export class AgentSessionManager extends EventEmitter<AgentSessionManagerEvents>
       parent_tool_use_id: null,
       origin: { kind: 'human' },
     });
-    this.setStatus(runner, { sessionId, state: 'running' });
+    this.setState(runner, 'running');
   }
 
   async interrupt(sessionId: string): Promise<void> {
     const runner = this.runners.get(sessionId);
     if (!runner) return;
-    Object.assign(runner, { interrupted: true });
+    patch(runner, { interrupted: true });
     try {
       await runner.query.interrupt();
     } catch (error) {
@@ -159,10 +217,12 @@ export class AgentSessionManager extends EventEmitter<AgentSessionManagerEvents>
     this.emit('permissionResolved', { sessionId: pending.request.sessionId, requestId });
   }
 
+  /** Stop the session's CLI process. The next prompt resumes it. */
   closeSession(sessionId: string): void {
     const runner = this.runners.get(sessionId);
     if (!runner) return;
     this.runners.delete(sessionId);
+    this.clearIdleTimer(runner);
     this.denyPendingFor(sessionId);
     runner.input.close();
     try {
@@ -170,15 +230,22 @@ export class AgentSessionManager extends EventEmitter<AgentSessionManagerEvents>
     } catch {
       // already closed
     }
-    this.emit('status', { sessionId, state: 'idle' });
+    logger.info(`Closed agent runner for ${sessionId}`);
+    this.emit('status', this.getStatus(sessionId));
   }
 
   closeAll(): void {
     for (const sessionId of [...this.runners.keys()]) this.closeSession(sessionId);
   }
 
+  /** Re-emit status for sessions whose "running elsewhere" state may have changed. */
+  notifyRunningElsewhereChanged(sessionIds: Iterable<string>): void {
+    for (const sessionId of sessionIds) this.emit('status', this.getStatus(sessionId));
+  }
+
   private async startRunner(sessionId: string, cwd: string): Promise<Runner> {
-    const { query } = await this.loadSdk();
+    this.sdk ??= await this.deps.loadSdk();
+    const executable = await this.deps.resolveExecutable();
     const input = new InputQueue();
 
     const canUseTool: CanUseTool = (toolName, toolInput, options) =>
@@ -190,7 +257,7 @@ export class AgentSessionManager extends EventEmitter<AgentSessionManagerEvents>
           toolName,
           title: options.title ?? `Claude wants to use ${toolName}`,
           description: options.description,
-          detail: summarizeToolInput(toolName, toolInput),
+          detail: summarizeToolInput(toolInput),
         };
         this.pending.set(requestId, { request, resolve, input: toolInput });
         options.signal.addEventListener('abort', () => {
@@ -202,11 +269,12 @@ export class AgentSessionManager extends EventEmitter<AgentSessionManagerEvents>
         this.emit('permission', request);
       });
 
-    const q = query({
+    const q = this.sdk.query({
       prompt: input.iterate(),
       options: {
         cwd,
         resume: sessionId,
+        ...(executable ? { pathToClaudeCodeExecutable: executable } : {}),
         // Ask the app (canUseTool) for anything that is not already allowed,
         // instead of the headless default that may auto-approve or auto-deny.
         permissionMode: 'default',
@@ -223,12 +291,15 @@ export class AgentSessionManager extends EventEmitter<AgentSessionManagerEvents>
       cwd,
       query: q,
       input,
-      status: { sessionId, state: 'idle' },
+      state: 'idle',
       interrupted: false,
+      idleTimer: null,
     };
     this.runners.set(sessionId, runner);
     void this.consume(runner);
-    logger.info(`Started agent runner for ${sessionId} in ${cwd}`);
+    logger.info(
+      `Started agent runner for ${sessionId} in ${cwd} (${executable ?? 'bundled Claude Code'})`
+    );
     return runner;
   }
 
@@ -238,35 +309,58 @@ export class AgentSessionManager extends EventEmitter<AgentSessionManagerEvents>
       for await (const msg of runner.query) {
         if (msg.type === 'result') {
           const failed = msg.subtype !== 'success' && !runner.interrupted;
-          Object.assign(runner, { interrupted: false });
-          this.setStatus(runner, {
-            sessionId: runner.sessionId,
-            state: 'idle',
-            error: failed ? `Run ended: ${msg.subtype}` : undefined,
-          });
+          patch(runner, { interrupted: false });
+          this.setState(runner, 'idle', failed ? `Run ended: ${msg.subtype}` : undefined);
         }
       }
     } catch (error) {
       logger.error(`Agent runner for ${runner.sessionId} failed`, error);
-      this.setStatus(runner, {
-        sessionId: runner.sessionId,
-        state: 'error',
-        error: error instanceof Error ? error.message : String(error),
-      });
+      if (this.runners.get(runner.sessionId) === runner) {
+        this.setState(runner, 'error', error instanceof Error ? error.message : String(error));
+      }
     } finally {
       if (this.runners.get(runner.sessionId) === runner) {
+        // Process ended on its own: forget it; the next prompt starts a new one.
         this.runners.delete(runner.sessionId);
+        this.clearIdleTimer(runner);
         this.denyPendingFor(runner.sessionId);
-        if (runner.status.state === 'running') {
-          this.emit('status', { sessionId: runner.sessionId, state: 'idle' });
-        }
+        const status = this.getStatus(runner.sessionId);
+        this.emit(
+          'status',
+          runner.state === 'error' ? { ...status, state: 'error', error: runner.error } : status
+        );
       }
     }
   }
 
-  private setStatus(runner: Runner, status: AgentSessionStatus): void {
-    Object.assign(runner, { status });
-    this.emit('status', status);
+  private setState(runner: Runner, state: AgentSessionStatus['state'], error?: string): void {
+    patch(runner, { state, error });
+    if (state === 'idle') this.armIdleTimer(runner);
+    else this.clearIdleTimer(runner);
+    this.emit('status', this.getStatus(runner.sessionId));
+  }
+
+  private armIdleTimer(runner: Runner): void {
+    this.clearIdleTimer(runner);
+    const timer = setTimeout(() => {
+      patch(runner, { idleTimer: null });
+      const hasPending = this.getPendingPermissions(runner.sessionId).length > 0;
+      if (
+        this.runners.get(runner.sessionId) === runner &&
+        runner.state !== 'running' &&
+        !hasPending
+      ) {
+        logger.info(`Stopping idle agent runner for ${runner.sessionId}`);
+        this.closeSession(runner.sessionId);
+      }
+    }, this.deps.idleTimeoutMs);
+    timer.unref?.();
+    patch(runner, { idleTimer: timer });
+  }
+
+  private clearIdleTimer(runner: Runner): void {
+    if (runner.idleTimer) clearTimeout(runner.idleTimer);
+    patch(runner, { idleTimer: null });
   }
 
   private denyPendingFor(sessionId: string): void {
@@ -280,11 +374,10 @@ export class AgentSessionManager extends EventEmitter<AgentSessionManagerEvents>
 }
 
 /** One-line, human-readable summary of what a tool call will do. */
-function summarizeToolInput(toolName: string, input: Record<string, unknown>): string {
+export function summarizeToolInput(input: Record<string, unknown>): string {
   const str = (key: string): string | undefined =>
-    typeof input[key] === 'string' ? input[key] : undefined;
-  const value =
-    str('command') ?? str('file_path') ?? str('path') ?? str('url') ?? str('pattern') ?? undefined;
+    typeof input[key] === 'string' ? (input[key]) : undefined;
+  const value = str('command') ?? str('file_path') ?? str('path') ?? str('url') ?? str('pattern');
   if (value) return value.length > 400 ? `${value.slice(0, 400)}…` : value;
   const json = JSON.stringify(input);
   return json.length > 400 ? `${json.slice(0, 400)}…` : json;

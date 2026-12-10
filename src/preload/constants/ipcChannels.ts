@@ -229,6 +229,15 @@ export const AGENT_RESPOND_PERMISSION = 'agent:respondPermission';
 /** Get current status + pending permission requests for a session */
 export const AGENT_GET_STATE = 'agent:getState';
 
+/** Stop a session's CLI process */
+export const AGENT_CLOSE_SESSION = 'agent:closeSession';
+
+/** Show a native notification for a session */
+export const AGENT_NOTIFY = 'agent:notify';
+
+/** Notification clicked: focus this session's tab (main → renderer) */
+export const AGENT_FOCUS_SESSION = 'agent:focusSession';
+
 /** Status change event (main → renderer) */
 export const AGENT_STATUS = 'agent:status';
 

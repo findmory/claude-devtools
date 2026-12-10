@@ -105,9 +105,10 @@ const SessionTabBody = ({
 };
 
 /**
- * Session tab with a prompt composer docked at the bottom (POC).
+ * Session tab with a prompt composer docked at the bottom.
  * The composer sits outside the loading/error branches so typed text and run
- * state survive session refreshes.
+ * state survive session refreshes. `data-session-tab-root` scopes the
+ * `--composer-overlay` CSS variable the composer publishes for the chat.
  */
 export const SessionTabContent = ({
   tab,
@@ -129,7 +130,7 @@ export const SessionTabContent = ({
   const canPrompt = isElectronMode() && activeContextId === 'local' && !!tab.sessionId && !!cwd;
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+    <div className="flex min-w-0 flex-1 flex-col overflow-hidden" data-session-tab-root>
       <div className="flex min-h-0 flex-1 flex-col">
         <SessionTabBody tab={tab} isActive={isActive} />
       </div>

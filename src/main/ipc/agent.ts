@@ -1,13 +1,13 @@
 /**
- * IPC Handlers for sending prompts to sessions via the Claude Agent SDK (POC).
+ * IPC Handlers for driving Claude Code sessions via the Claude Agent SDK.
  *
  * Local Electron mode only. Not exposed over the HTTP server.
  */
 
 import { createLogger } from '@shared/utils/logger';
-import { BrowserWindow, type IpcMain } from 'electron';
+import { BrowserWindow, type IpcMain, Notification } from 'electron';
 
-import { AgentSessionManager } from '../services/agent';
+import { AgentSessionManager, resolveClaudeExecutable, SessionRegistry } from '../services/agent';
 
 const logger = createLogger('IPC:agent');
 
@@ -16,11 +16,29 @@ const AGENT_SEND_PROMPT = 'agent:sendPrompt';
 const AGENT_INTERRUPT = 'agent:interrupt';
 const AGENT_RESPOND_PERMISSION = 'agent:respondPermission';
 const AGENT_GET_STATE = 'agent:getState';
+const AGENT_CLOSE_SESSION = 'agent:closeSession';
+const AGENT_NOTIFY = 'agent:notify';
 const AGENT_STATUS = 'agent:status';
 const AGENT_PERMISSION = 'agent:permission';
 const AGENT_PERMISSION_RESOLVED = 'agent:permissionResolved';
+const AGENT_FOCUS_SESSION = 'agent:focusSession';
 
-const manager = new AgentSessionManager();
+const registry = new SessionRegistry();
+const manager = new AgentSessionManager({
+  resolveExecutable: resolveClaudeExecutable,
+  registry,
+});
+
+let lastExternal = new Set<string>();
+registry.on('change', (next) => {
+  manager.notifyRunningElsewhereChanged(new Set([...lastExternal, ...next]));
+  lastExternal = new Set(next);
+});
+
+function getMainWindow(): BrowserWindow | null {
+  const win = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed());
+  return win ?? null;
+}
 
 function broadcast(channel: string, payload: unknown): void {
   for (const win of BrowserWindow.getAllWindows()) {
@@ -38,11 +56,17 @@ function fail(error: unknown): { success: false; error: string } {
   return { success: false, error: error instanceof Error ? error.message : String(error) };
 }
 
+function isString(value: unknown, maxLength = 10_000): value is string {
+  return typeof value === 'string' && value.length <= maxLength;
+}
+
 export function registerAgentHandlers(ipcMain: IpcMain): void {
+  registry.start();
+
   ipcMain.handle(
     AGENT_SEND_PROMPT,
     async (_e, sessionId: unknown, cwd: unknown, text: unknown): Promise<IpcResult> => {
-      if (typeof sessionId !== 'string' || typeof cwd !== 'string' || typeof text !== 'string') {
+      if (!isString(sessionId) || !isString(cwd) || !isString(text, 1_000_000)) {
         return { success: false, error: 'Invalid arguments' };
       }
       try {
@@ -56,21 +80,22 @@ export function registerAgentHandlers(ipcMain: IpcMain): void {
   );
 
   ipcMain.handle(AGENT_INTERRUPT, async (_e, sessionId: unknown): Promise<IpcResult> => {
-    if (typeof sessionId !== 'string') return { success: false, error: 'Invalid arguments' };
+    if (!isString(sessionId)) return { success: false, error: 'Invalid arguments' };
     await manager.interrupt(sessionId);
     return { success: true };
   });
 
   ipcMain.handle(AGENT_RESPOND_PERMISSION, (_e, requestId: unknown, allow: unknown): IpcResult => {
-    if (typeof requestId !== 'string' || typeof allow !== 'boolean') {
+    if (!isString(requestId) || typeof allow !== 'boolean') {
       return { success: false, error: 'Invalid arguments' };
     }
     manager.respondPermission(requestId, allow);
     return { success: true };
   });
 
-  ipcMain.handle(AGENT_GET_STATE, (_e, sessionId: unknown) => {
-    if (typeof sessionId !== 'string') return { success: false, error: 'Invalid arguments' };
+  ipcMain.handle(AGENT_GET_STATE, async (_e, sessionId: unknown) => {
+    if (!isString(sessionId)) return { success: false, error: 'Invalid arguments' };
+    await registry.refresh();
     return {
       success: true,
       data: {
@@ -80,6 +105,32 @@ export function registerAgentHandlers(ipcMain: IpcMain): void {
     };
   });
 
+  ipcMain.handle(AGENT_CLOSE_SESSION, (_e, sessionId: unknown): IpcResult => {
+    if (!isString(sessionId)) return { success: false, error: 'Invalid arguments' };
+    manager.closeSession(sessionId);
+    return { success: true };
+  });
+
+  ipcMain.handle(
+    AGENT_NOTIFY,
+    (_e, sessionId: unknown, title: unknown, body: unknown): IpcResult => {
+      if (!isString(sessionId) || !isString(title, 200) || !isString(body, 1000)) {
+        return { success: false, error: 'Invalid arguments' };
+      }
+      if (!Notification.isSupported()) return { success: true };
+      const notification = new Notification({ title, body });
+      notification.on('click', () => {
+        const win = getMainWindow();
+        if (!win) return;
+        win.show();
+        win.focus();
+        win.webContents.send(AGENT_FOCUS_SESSION, sessionId);
+      });
+      notification.show();
+      return { success: true };
+    }
+  );
+
   logger.info('Agent handlers registered');
 }
 
@@ -88,5 +139,8 @@ export function removeAgentHandlers(ipcMain: IpcMain): void {
   ipcMain.removeHandler(AGENT_INTERRUPT);
   ipcMain.removeHandler(AGENT_RESPOND_PERMISSION);
   ipcMain.removeHandler(AGENT_GET_STATE);
+  ipcMain.removeHandler(AGENT_CLOSE_SESSION);
+  ipcMain.removeHandler(AGENT_NOTIFY);
   manager.closeAll();
+  registry.stop();
 }

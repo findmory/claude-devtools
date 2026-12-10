@@ -1,0 +1,209 @@
+/**
+ * Agent slice - per-session state for driving Claude Code from the app.
+ *
+ * Holds, per session ID:
+ *  - run status from the main process (idle / running / error, running elsewhere)
+ *  - pending permission requests
+ *  - prompts sent but not yet visible in the session JSONL (pending bubbles)
+ *  - attention flags for tab badges (needs approval / finished while unseen)
+ *
+ * Main-process events are wired up once in `initializeAgentListeners()` (store/index.ts).
+ */
+
+import { api } from '@renderer/api';
+
+import type { AppState } from '../types';
+import type { AgentPermissionRequest, AgentSessionStatus } from '@shared/types/api';
+import type { StateCreator } from 'zustand';
+
+export interface PendingPrompt {
+  id: string;
+  text: string;
+  /** ms since epoch when the prompt was sent */
+  sentAt: number;
+}
+
+export type AgentAttention = 'approval' | 'finished' | null;
+
+export interface AgentSessionState {
+  status: AgentSessionStatus;
+  permissions: AgentPermissionRequest[];
+  pendingPrompts: PendingPrompt[];
+  attention: AgentAttention;
+  /** Error from the last send attempt (cleared on the next send) */
+  sendError: string | null;
+}
+
+export interface AgentSlice {
+  agentSessions: Record<string, AgentSessionState | undefined>;
+
+  agentLoadState: (sessionId: string) => Promise<void>;
+  agentSendPrompt: (sessionId: string, cwd: string, text: string) => Promise<boolean>;
+  agentInterrupt: (sessionId: string) => Promise<void>;
+  agentRespondPermission: (sessionId: string, requestId: string, allow: boolean) => Promise<void>;
+  agentClearAttention: (sessionId: string) => void;
+  /** Drop pending bubbles that have appeared in the JSONL (see reconcilePendingPrompts) */
+  agentReconcilePending: (sessionId: string, userMessageTimes: number[]) => void;
+
+  // Event handlers (called from initializeAgentListeners)
+  agentHandleStatus: (status: AgentSessionStatus) => void;
+  agentHandlePermission: (request: AgentPermissionRequest) => void;
+  agentHandlePermissionResolved: (sessionId: string, requestId: string) => void;
+  agentSetAttention: (sessionId: string, attention: AgentAttention) => void;
+}
+
+/** Allowance for clock and write timing between sending a prompt and the JSONL timestamp. */
+const PENDING_MATCH_SLACK_MS = 2000;
+
+/** How long a pending bubble may outlive its finished run before it is dropped. */
+const PENDING_GRACE_MS = 5000;
+
+/**
+ * Remove pending prompts that have shown up as real user messages.
+ *
+ * Matching is by time, not text: slash commands, @ mentions and images are
+ * stored differently from what was typed. Each user message at or after a
+ * pending prompt's send time (minus slack) consumes the oldest pending prompt.
+ */
+export function reconcilePendingPrompts(
+  pending: PendingPrompt[],
+  userMessageTimes: number[]
+): PendingPrompt[] {
+  if (pending.length === 0) return pending;
+  const oldestSentAt = pending[0].sentAt - PENDING_MATCH_SLACK_MS;
+  const arrived = userMessageTimes.filter((t) => t >= oldestSentAt).length;
+  return arrived > 0 ? pending.slice(arrived) : pending;
+}
+
+function emptySession(sessionId: string): AgentSessionState {
+  return {
+    status: { sessionId, state: 'idle' },
+    permissions: [],
+    pendingPrompts: [],
+    attention: null,
+    sendError: null,
+  };
+}
+
+let pendingCounter = 0;
+
+export const createAgentSlice: StateCreator<AppState, [], [], AgentSlice> = (set, get) => {
+  const update = (sessionId: string, fn: (s: AgentSessionState) => AgentSessionState): void => {
+    set((state) => ({
+      agentSessions: {
+        ...state.agentSessions,
+        [sessionId]: fn(state.agentSessions[sessionId] ?? emptySession(sessionId)),
+      },
+    }));
+  };
+
+  return {
+    agentSessions: {},
+
+    agentLoadState: async (sessionId) => {
+      const agent = api.agent;
+      if (!agent) return;
+      try {
+        const { status, permissions } = await agent.getState(sessionId);
+        update(sessionId, (s) => ({ ...s, status, permissions }));
+      } catch {
+        // Main process unavailable; keep defaults.
+      }
+    },
+
+    agentSendPrompt: async (sessionId, cwd, text) => {
+      const agent = api.agent;
+      if (!agent) return false;
+      const prompt: PendingPrompt = { id: `pending-${++pendingCounter}`, text, sentAt: Date.now() };
+      update(sessionId, (s) => ({
+        ...s,
+        pendingPrompts: [...s.pendingPrompts, prompt],
+        sendError: null,
+      }));
+      try {
+        await agent.sendPrompt(sessionId, cwd, text);
+        return true;
+      } catch (error) {
+        update(sessionId, (s) => ({
+          ...s,
+          pendingPrompts: s.pendingPrompts.filter((p) => p.id !== prompt.id),
+          sendError: error instanceof Error ? error.message : String(error),
+        }));
+        return false;
+      }
+    },
+
+    agentInterrupt: async (sessionId) => {
+      await api.agent?.interrupt(sessionId);
+    },
+
+    agentRespondPermission: async (sessionId, requestId, allow) => {
+      update(sessionId, (s) => ({
+        ...s,
+        permissions: s.permissions.filter((p) => p.requestId !== requestId),
+      }));
+      await api.agent?.respondPermission(requestId, allow);
+    },
+
+    agentClearAttention: (sessionId) => {
+      const current = get().agentSessions[sessionId];
+      // Approval stays flagged until the request is answered.
+      if (current?.attention !== 'finished') return;
+      update(sessionId, (s) => ({ ...s, attention: null }));
+    },
+
+    agentReconcilePending: (sessionId, userMessageTimes) => {
+      const current = get().agentSessions[sessionId];
+      if (!current || current.pendingPrompts.length === 0) return;
+      const next = reconcilePendingPrompts(current.pendingPrompts, userMessageTimes);
+      if (next !== current.pendingPrompts) {
+        update(sessionId, (s) => ({ ...s, pendingPrompts: next }));
+      }
+    },
+
+    agentHandleStatus: (status) => {
+      const { sessionId } = status;
+      update(sessionId, (s) => ({
+        ...s,
+        status,
+        pendingPrompts: status.state === 'error' ? [] : s.pendingPrompts,
+      }));
+      if (status.state === 'idle') {
+        // Normally the file watcher reconciles pending bubbles within a second. If a prompt
+        // never reached the JSONL (e.g. the process died), drop its bubble after a grace period.
+        const cutoff = Date.now();
+        setTimeout(() => {
+          const current = get().agentSessions[sessionId];
+          if (!current || current.status.state === 'running') return;
+          const remaining = current.pendingPrompts.filter((p) => p.sentAt > cutoff);
+          if (remaining.length !== current.pendingPrompts.length) {
+            update(sessionId, (s) => ({ ...s, pendingPrompts: remaining }));
+          }
+        }, PENDING_GRACE_MS);
+      }
+    },
+
+    agentHandlePermission: (request) => {
+      update(request.sessionId, (s) =>
+        s.permissions.some((p) => p.requestId === request.requestId)
+          ? s
+          : { ...s, permissions: [...s.permissions, request] }
+      );
+    },
+
+    agentHandlePermissionResolved: (sessionId, requestId) => {
+      update(sessionId, (s) => {
+        const permissions = s.permissions.filter((p) => p.requestId !== requestId);
+        return {
+          ...s,
+          permissions,
+          attention: s.attention === 'approval' && permissions.length === 0 ? null : s.attention,
+        };
+      });
+    },
+
+    agentSetAttention: (sessionId, attention) => {
+      update(sessionId, (s) => ({ ...s, attention }));
+    },
+  };
+};
