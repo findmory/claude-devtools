@@ -46,6 +46,7 @@ export const SlashItem: React.FC<SlashItemProps> = ({
   return (
     <BaseItem
       icon={<Slash className="size-4" />}
+      accentColor="var(--item-accent-skill)"
       label={`/${slash.name}`}
       summary={description}
       tokenCount={slash.instructionsTokenCount}

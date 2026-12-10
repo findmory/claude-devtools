@@ -15,6 +15,8 @@ export type ItemStatus = 'ok' | 'error' | 'pending' | 'orphaned';
 interface BaseItemProps {
   /** Icon component to display */
   icon: React.ReactNode;
+  /** Icon color (CSS value). Defaults to the muted tool color. */
+  accentColor?: string;
   /** Primary label (e.g., "Thinking", "Output", tool name) */
   label: string;
   /** Summary text shown after the label */
@@ -74,6 +76,7 @@ export const StatusDot: React.FC<{ status: ItemStatus }> = ({ status }) => {
  */
 export const BaseItem: React.FC<BaseItemProps> = ({
   icon,
+  accentColor,
   label,
   summary,
   tokenCount,
@@ -114,7 +117,7 @@ export const BaseItem: React.FC<BaseItemProps> = ({
         }
       >
         {/* Icon */}
-        <span className="size-4 shrink-0" style={{ color: TOOL_ITEM_MUTED }}>
+        <span className="size-4 shrink-0" style={{ color: accentColor ?? TOOL_ITEM_MUTED }}>
           {icon}
         </span>
 

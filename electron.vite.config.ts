@@ -10,7 +10,9 @@ import type { Plugin } from 'vite'
 const pkg = JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf-8'))
 // The Agent SDK is ESM and locates its bundled Claude Code binary at runtime:
 // keep it external and load it from node_modules instead of bundling it.
-const RUNTIME_EXTERNAL_DEPS = ['@anthropic-ai/claude-agent-sdk']
+// node-pty loads a native addon and its spawn-helper from its own folder, so
+// it must stay external too (the native stub below would otherwise blank it).
+const RUNTIME_EXTERNAL_DEPS = ['@anthropic-ai/claude-agent-sdk', 'node-pty']
 const prodDeps = Object.keys(pkg.dependencies || {}).filter(
   (dep) => !RUNTIME_EXTERNAL_DEPS.includes(dep)
 )

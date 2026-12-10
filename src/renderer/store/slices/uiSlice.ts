@@ -1,5 +1,5 @@
 /**
- * UI slice - manages command palette and sidebar state.
+ * UI slice - manages command palette, sidebar, and right panel state.
  */
 
 import type { AppState } from '../types';
@@ -13,11 +13,14 @@ export interface UISlice {
   // State
   commandPaletteOpen: boolean;
   sidebarCollapsed: boolean;
+  /** Right-hand terminal column */
+  rightPanelCollapsed: boolean;
 
   // Actions
   openCommandPalette: () => void;
   closeCommandPalette: () => void;
   toggleSidebar: () => void;
+  toggleRightPanel: () => void;
 }
 
 // =============================================================================
@@ -28,6 +31,7 @@ export const createUISlice: StateCreator<AppState, [], [], UISlice> = (set) => (
   // Initial state
   commandPaletteOpen: false,
   sidebarCollapsed: false,
+  rightPanelCollapsed: true,
 
   // Command palette actions
   openCommandPalette: () => {
@@ -41,5 +45,9 @@ export const createUISlice: StateCreator<AppState, [], [], UISlice> = (set) => (
   // Sidebar actions
   toggleSidebar: () => {
     set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed }));
+  },
+
+  toggleRightPanel: () => {
+    set((state) => ({ rightPanelCollapsed: !state.rightPanelCollapsed }));
   },
 });

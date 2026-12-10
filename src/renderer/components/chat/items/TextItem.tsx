@@ -41,6 +41,7 @@ export const TextItem: React.FC<TextItemProps> = React.memo(function TextItem({
   return (
     <BaseItem
       icon={<MessageSquare className="size-4" />}
+      accentColor="var(--item-accent-output)"
       label="Output"
       summary={truncatedPreview}
       tokenCount={tokenCount}

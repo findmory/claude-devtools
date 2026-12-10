@@ -54,6 +54,12 @@ import {
   SSH_SAVE_LAST_CONNECTION,
   SSH_STATUS,
   SSH_TEST,
+  TERMINAL_CREATE,
+  TERMINAL_DATA,
+  TERMINAL_EXIT,
+  TERMINAL_KILL,
+  TERMINAL_RESIZE,
+  TERMINAL_WRITE,
   UPDATER_CHECK,
   UPDATER_DOWNLOAD,
   UPDATER_INSTALL,
@@ -559,6 +565,39 @@ const electronAPI: ElectronAPI = {
       ipcRenderer.on(MEMORY_CHANGED, listener);
       return (): void => {
         ipcRenderer.removeListener(MEMORY_CHANGED, listener);
+      };
+    },
+  },
+
+  // Terminal API: embedded shells for the right-hand panel
+  terminal: {
+    create: (cwd: string, cols: number, rows: number): Promise<string> =>
+      invokeIpcWithResult<string>(TERMINAL_CREATE, cwd, cols, rows),
+    write: async (id: string, data: string): Promise<void> => {
+      await invokeIpcWithResult<void>(TERMINAL_WRITE, id, data);
+    },
+    resize: async (id: string, cols: number, rows: number): Promise<void> => {
+      await invokeIpcWithResult<void>(TERMINAL_RESIZE, id, cols, rows);
+    },
+    kill: async (id: string): Promise<void> => {
+      await invokeIpcWithResult<void>(TERMINAL_KILL, id);
+    },
+    onData: (callback: (event: { id: string; data: string }) => void): (() => void) => {
+      const listener = (_e: Electron.IpcRendererEvent, data: { id: string; data: string }): void =>
+        callback(data);
+      ipcRenderer.on(TERMINAL_DATA, listener);
+      return (): void => {
+        ipcRenderer.removeListener(TERMINAL_DATA, listener);
+      };
+    },
+    onExit: (callback: (event: { id: string; exitCode: number }) => void): (() => void) => {
+      const listener = (
+        _e: Electron.IpcRendererEvent,
+        data: { id: string; exitCode: number }
+      ): void => callback(data);
+      ipcRenderer.on(TERMINAL_EXIT, listener);
+      return (): void => {
+        ipcRenderer.removeListener(TERMINAL_EXIT, listener);
       };
     },
   },

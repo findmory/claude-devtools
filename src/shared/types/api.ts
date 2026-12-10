@@ -521,6 +521,17 @@ export type PluginUiAction =
     }
   | { type: 'select'; press: PluginUiPress; key?: string; value: string };
 
+/** Embedded shells for the right-hand terminal panel */
+export interface TerminalAPI {
+  /** Start a login shell in cwd (home if cwd is missing). Returns the terminal id. */
+  create: (cwd: string, cols: number, rows: number) => Promise<string>;
+  write: (id: string, data: string) => Promise<void>;
+  resize: (id: string, cols: number, rows: number) => Promise<void>;
+  kill: (id: string) => Promise<void>;
+  onData: (callback: (event: { id: string; data: string }) => void) => () => void;
+  onExit: (callback: (event: { id: string; exitCode: number }) => void) => () => void;
+}
+
 export interface AgentAPI {
   sendPrompt: (sessionId: string, cwd: string, input: AgentPromptInput) => Promise<void>;
   /** Slash commands available in this session's working directory */
@@ -721,6 +732,9 @@ export interface ElectronAPI {
 
   /** Send prompts to sessions (Electron only; undefined in browser/HTTP mode) */
   agent?: AgentAPI;
+
+  /** Embedded terminal (Electron only; undefined in browser/HTTP mode) */
+  terminal?: TerminalAPI;
 }
 
 // =============================================================================

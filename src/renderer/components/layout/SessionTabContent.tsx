@@ -8,6 +8,7 @@ import { useEffect, useMemo } from 'react';
 import { isElectronMode } from '@renderer/api';
 import { useStore } from '@renderer/store';
 import { buildPromptHistory } from '@renderer/utils/composerInput';
+import { selectTabCwd } from '@renderer/utils/sessionCwd';
 import { sanitizeDisplayContent } from '@shared/utils/contentSanitizer';
 import { AlertCircle, RefreshCw } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
@@ -119,16 +120,10 @@ export const SessionTabContent = ({
   isActive,
 }: Readonly<{ tab: Tab; isActive: boolean }>): React.JSX.Element => {
   const { cwd, activeContextId } = useStore(
-    useShallow((s) => {
-      const detail = s.tabSessionData[tab.id]?.sessionDetail;
-      // Prefer the exact cwd the CLI recorded: resume looks sessions up by cwd,
-      // and the decoded project path can differ (dashes, path casing).
-      const recordedCwd = detail?.messages.find((m) => m.cwd)?.cwd;
-      return {
-        cwd: recordedCwd ?? detail?.session.projectPath ?? null,
-        activeContextId: s.activeContextId,
-      };
-    })
+    useShallow((s) => ({
+      cwd: selectTabCwd(s, tab.id),
+      activeContextId: s.activeContextId,
+    }))
   );
 
   const conversation = useStore((s) => s.tabSessionData[tab.id]?.conversation);

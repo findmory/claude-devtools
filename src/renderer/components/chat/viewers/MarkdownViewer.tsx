@@ -7,7 +7,6 @@ import {
   CODE_BG,
   CODE_BORDER,
   CODE_HEADER_BG,
-  COLOR_TEXT,
   COLOR_TEXT_MUTED,
   COLOR_TEXT_SECONDARY,
   PROSE_BLOCKQUOTE_BORDER,
@@ -173,7 +172,7 @@ function createViewerMarkdownComponents(searchCtx: SearchContext | null): Compon
 
         const lines = text.split('\n');
         return (
-          <code className="font-mono text-xs" style={{ color: COLOR_TEXT }}>
+          <code className="font-mono text-xs" style={{ color: 'var(--prose-pre-text)' }}>
             {lines.map((line, i) => (
               <React.Fragment key={i}>
                 {hl(highlightLine(line, lang))}

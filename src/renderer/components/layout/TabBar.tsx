@@ -15,7 +15,7 @@ import { isElectronMode } from '@renderer/api';
 import { HEADER_ROW1_HEIGHT } from '@renderer/constants/layout';
 import { useStore } from '@renderer/store';
 import { formatShortcut } from '@renderer/utils/stringUtils';
-import { Bell, PanelLeft, Plus, RefreshCw } from 'lucide-react';
+import { Bell, PanelLeft, PanelRight, Plus, RefreshCw } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 
 import { MoreMenu } from './MoreMenu';
@@ -45,6 +45,8 @@ export const TabBar = ({ paneId }: TabBarProps): React.JSX.Element => {
     openNotificationsTab,
     sidebarCollapsed,
     toggleSidebar,
+    rightPanelCollapsed,
+    toggleRightPanel,
     splitPane,
     togglePinSession,
     pinnedSessionIds,
@@ -70,6 +72,8 @@ export const TabBar = ({ paneId }: TabBarProps): React.JSX.Element => {
       openNotificationsTab: s.openNotificationsTab,
       sidebarCollapsed: s.sidebarCollapsed,
       toggleSidebar: s.toggleSidebar,
+      rightPanelCollapsed: s.rightPanelCollapsed,
+      toggleRightPanel: s.toggleRightPanel,
       splitPane: s.splitPane,
       togglePinSession: s.togglePinSession,
       pinnedSessionIds: s.pinnedSessionIds,
@@ -100,6 +104,7 @@ export const TabBar = ({ paneId }: TabBarProps): React.JSX.Element => {
   const [refreshHover, setRefreshHover] = useState(false);
   const [newTabHover, setNewTabHover] = useState(false);
   const [notificationsHover, setNotificationsHover] = useState(false);
+  const [rightPanelHover, setRightPanelHover] = useState(false);
 
   // Context menu state
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; tabId: string } | null>(
@@ -254,6 +259,9 @@ export const TabBar = ({ paneId }: TabBarProps): React.JSX.Element => {
   const isLeftmostPane = useStore(
     (s) => s.paneLayout.panes.length === 0 || s.paneLayout.panes[0]?.id === paneId
   );
+  const isRightmostPane = useStore(
+    (s) => s.paneLayout.panes.length === 0 || s.paneLayout.panes.at(-1)?.id === paneId
+  );
 
   return (
     <div
@@ -403,6 +411,26 @@ export const TabBar = ({ paneId }: TabBarProps): React.JSX.Element => {
 
         {/* More menu (Search, Export, Settings) */}
         <MoreMenu activeTab={activeTab} activeTabHasSession={activeTabHasSession} />
+
+        {/* Right panel (terminal) toggle - rightmost pane only, Electron only */}
+        {isRightmostPane && isElectronMode() && (
+          <button
+            onClick={toggleRightPanel}
+            onMouseEnter={() => setRightPanelHover(true)}
+            onMouseLeave={() => setRightPanelHover(false)}
+            className="rounded-md p-2 transition-colors"
+            style={{
+              color:
+                rightPanelHover || !rightPanelCollapsed
+                  ? 'var(--color-text)'
+                  : 'var(--color-text-muted)',
+              backgroundColor: rightPanelHover ? 'var(--color-surface-raised)' : 'transparent',
+            }}
+            title={rightPanelCollapsed ? 'Show terminal panel' : 'Hide terminal panel'}
+          >
+            <PanelRight className="size-4" />
+          </button>
+        )}
       </div>
 
       {/* Context menu */}

@@ -235,6 +235,24 @@ export const AGENT_GET_COMMANDS = 'agent:getCommands';
 /** Files and folders for a session's `@` menu */
 export const AGENT_SEARCH_FILES = 'agent:searchFiles';
 
+/** Start a shell in the right-hand terminal panel */
+export const TERMINAL_CREATE = 'terminal:create';
+
+/** Keystrokes for a terminal */
+export const TERMINAL_WRITE = 'terminal:write';
+
+/** Resize a terminal */
+export const TERMINAL_RESIZE = 'terminal:resize';
+
+/** Kill a terminal's shell */
+export const TERMINAL_KILL = 'terminal:kill';
+
+/** Terminal output (main -> renderer) */
+export const TERMINAL_DATA = 'terminal:data';
+
+/** Terminal shell exited (main -> renderer) */
+export const TERMINAL_EXIT = 'terminal:exit';
+
 /** Resume the session in the user's terminal */
 export const AGENT_OPEN_IN_TERMINAL = 'agent:openInTerminal';
 

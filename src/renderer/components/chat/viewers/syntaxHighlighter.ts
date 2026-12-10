@@ -408,11 +408,52 @@ const KEYWORDS: Record<string, Set<string>> = {
 KEYWORDS.tsx = KEYWORDS.typescript;
 KEYWORDS.jsx = KEYWORDS.javascript;
 
+/** Common markdown fence names mapped to the language keys used above. */
+const LANGUAGE_ALIASES: Record<string, string> = {
+  ts: 'typescript',
+  mts: 'typescript',
+  cts: 'typescript',
+  js: 'javascript',
+  mjs: 'javascript',
+  cjs: 'javascript',
+  node: 'javascript',
+  py: 'python',
+  python3: 'python',
+  rs: 'rust',
+  golang: 'go',
+  rb: 'ruby',
+  sh: 'bash',
+  shell: 'bash',
+  zsh: 'bash',
+  console: 'bash',
+  shellsession: 'bash',
+  jsonc: 'json',
+  json5: 'json',
+  md: 'markdown',
+  htm: 'html',
+  xml: 'html',
+  scss: 'css',
+  less: 'css',
+  postgres: 'sql',
+  postgresql: 'sql',
+  mysql: 'sql',
+  sqlite: 'sql',
+};
+
+/**
+ * Normalize a markdown fence language (e.g. "ts", "sh") to a highlighter key.
+ */
+export function normalizeLanguage(language: string): string {
+  const lower = language.trim().toLowerCase();
+  return LANGUAGE_ALIASES[lower] ?? lower;
+}
+
 /**
  * Very basic tokenization for syntax highlighting.
  * This is a simple approach without a full parser.
  */
-export function highlightLine(line: string, language: string): React.ReactNode[] {
+export function highlightLine(line: string, rawLanguage: string): React.ReactNode[] {
+  const language = normalizeLanguage(rawLanguage);
   const keywords = KEYWORDS[language] || new Set();
 
   // If no highlighting support, return plain text as single-element array
@@ -492,7 +533,11 @@ export function highlightLine(line: string, language: string): React.ReactNode[]
 
     // Check for comment (# style for Python/Shell/R/Ruby/PHP)
     if (
-      (language === 'python' || language === 'bash' || language === 'r' || language === 'ruby' || language === 'php') &&
+      (language === 'python' ||
+        language === 'bash' ||
+        language === 'r' ||
+        language === 'ruby' ||
+        language === 'php') &&
       remaining.startsWith('#')
     ) {
       segments.push(

@@ -7,6 +7,7 @@ import { PROSE_BODY } from '@renderer/constants/cssVariables';
 const MermaidViewer = React.lazy(() =>
   import('./viewers/MermaidViewer').then((m) => ({ default: m.MermaidViewer }))
 );
+import { highlightLine } from './viewers/syntaxHighlighter';
 import { highlightSearchInChildren, type SearchContext } from './searchHighlightUtils';
 
 import type { Components } from 'react-markdown';
@@ -138,9 +139,15 @@ export function createMarkdownComponents(searchCtx: SearchContext | null): Compo
           );
         }
 
+        const lines = text.split('\n');
         return (
-          <code className="block font-mono text-xs" style={{ color: 'var(--color-text)' }}>
-            {hl(children)}
+          <code className="block font-mono text-xs" style={{ color: 'var(--prose-pre-text)' }}>
+            {lines.map((line, i) => (
+              <React.Fragment key={i}>
+                {hl(highlightLine(line, lang))}
+                {i < lines.length - 1 ? '\n' : null}
+              </React.Fragment>
+            ))}
           </code>
         );
       }
@@ -187,7 +194,7 @@ export function createMarkdownComponents(searchCtx: SearchContext | null): Compo
           style={{
             backgroundColor: 'var(--prose-pre-bg)',
             border: '1px solid var(--prose-pre-border)',
-            color: 'var(--color-text)',
+            color: 'var(--prose-pre-text)',
           }}
         >
           {codeText && <CopyButton text={codeText} />}

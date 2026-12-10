@@ -26,10 +26,9 @@ import {
   TOOL_HIGHLIGHT_CLASSES,
   type TriggerColor,
 } from '@shared/constants/triggerColors';
-import { Wrench } from 'lucide-react';
 
 import { BaseItem, StatusDot } from './BaseItem';
-import { formatDuration } from './baseItemHelpers';
+import { formatDuration, getToolAccent } from './baseItemHelpers';
 import {
   DefaultToolViewer,
   EditToolViewer,
@@ -145,15 +144,19 @@ export const LinkedToolItem: React.FC<LinkedToolItemProps> = React.memo(function
   const showReadError = linkedTool.name === 'Read' && linkedTool.result?.isError;
   const showWriteError = linkedTool.name === 'Write' && linkedTool.result?.isError;
 
+  const toolAccent = getToolAccent(linkedTool.name);
+  const ToolIcon = toolAccent.icon;
+
   return (
     <div ref={handleRef}>
       <BaseItem
         icon={
-          <Wrench
+          <ToolIcon
             className="size-4"
             style={{ color: isHighlighted ? getTriggerColorDef(highlightColor).hex : undefined }}
           />
         }
+        accentColor={toolAccent.color}
         label={linkedTool.name}
         summary={summary}
         tokenCount={getToolContextTokens(linkedTool)}

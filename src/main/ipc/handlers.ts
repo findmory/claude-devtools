@@ -44,6 +44,7 @@ import {
   registerSubagentHandlers,
   removeSubagentHandlers,
 } from './subagents';
+import { registerTerminalHandlers, removeTerminalHandlers } from './terminal';
 import {
   initializeUpdaterHandlers,
   registerUpdaterHandlers,
@@ -101,6 +102,7 @@ export function initializeIpcHandlers(
   registerMemoryHandlers(ipcMain);
   registerWindowHandlers(ipcMain);
   registerAgentHandlers(ipcMain);
+  registerTerminalHandlers(ipcMain);
 
   logger.info('All handlers registered');
 }
@@ -124,6 +126,7 @@ export function removeIpcHandlers(): void {
   removeMemoryHandlers(ipcMain);
   removeWindowHandlers(ipcMain);
   removeAgentHandlers(ipcMain);
+  removeTerminalHandlers(ipcMain);
 
   logger.info('All handlers removed');
 }

@@ -41,6 +41,7 @@ export const ThinkingItem: React.FC<ThinkingItemProps> = React.memo(function Thi
   return (
     <BaseItem
       icon={<Brain className="size-4" />}
+      accentColor="var(--item-accent-thinking)"
       label="Thinking"
       summary={truncatedPreview}
       tokenCount={tokenCount}

@@ -4,6 +4,7 @@
  * Layout structure:
  * - Sidebar (280px): Project dropdown + date-grouped sessions
  * - Main content: PaneContainer with one or more panes, each with TabBar + content
+ * - Right panel (collapsible): embedded terminal
  */
 
 import { isElectronMode } from '@renderer/api';
@@ -18,6 +19,7 @@ import { CommandPalette } from '../search/CommandPalette';
 
 import { CustomTitleBar } from './CustomTitleBar';
 import { PaneContainer } from './PaneContainer';
+import { RightPanel } from './RightPanel';
 import { Sidebar } from './Sidebar';
 
 export const TabbedLayout = (): React.JSX.Element => {
@@ -44,6 +46,9 @@ export const TabbedLayout = (): React.JSX.Element => {
 
         {/* Multi-pane content area */}
         <PaneContainer />
+
+        {/* Right panel - terminal (collapsible) */}
+        <RightPanel />
       </div>
       <UpdateDialog />
       <WorkspaceIndicator />

@@ -497,8 +497,10 @@ export const PromptComposer = ({
           // Drop target for images; keyboard users paste instead
           // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- drag-and-drop zone
           <div
-            className={`relative rounded-lg border bg-surface-raised px-3 py-2 focus-within:border-border-emphasis ${
-              dragging ? 'border-blue-400' : 'border-border'
+            className={`relative rounded-xl border bg-surface-raised px-3 py-2 transition-shadow ${
+              dragging
+                ? 'border-blue-400'
+                : 'border-[color:var(--composer-accent)] focus-within:shadow-[0_0_0_1px_var(--composer-accent)]'
             }`}
             onDragOver={(e) => {
               if (!e.dataTransfer.types.includes('Files')) return;
@@ -579,7 +581,7 @@ export const PromptComposer = ({
                   onClick={() => void sendText(text, images)}
                   disabled={!canSend}
                   title="Send (Enter)"
-                  className="flex size-7 shrink-0 items-center justify-center rounded-md bg-text text-surface transition-opacity hover:opacity-90 disabled:opacity-30"
+                  className="flex size-7 shrink-0 items-center justify-center rounded-md bg-[color:var(--composer-accent)] text-[color:var(--composer-accent-text)] transition-opacity hover:opacity-90 disabled:opacity-30"
                 >
                   {sending ? (
                     <Loader2 className="size-3.5 animate-spin" />

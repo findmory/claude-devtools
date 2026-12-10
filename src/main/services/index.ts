@@ -8,6 +8,7 @@
  * - error/: Error detection and notification triggers
  * - infrastructure/: Core application infrastructure
  * - parsing/: Parsing JSONL and configuration files
+ * - terminal/: Interactive shells for the right-hand panel
  */
 
 export * from './agent';
@@ -16,3 +17,4 @@ export * from './discovery';
 export * from './error';
 export * from './infrastructure';
 export * from './parsing';
+export * from './terminal';

@@ -45,6 +45,22 @@
   --tool-item-muted: #71717a;
   --tool-item-hover-bg: rgba(39, 39, 42, 0.5);
 
+  /* Item accents - color per item kind (icon color in the chat timeline) */
+  --item-accent-output: #a1a1aa;
+  --item-accent-thinking: #a78bfa;
+  --item-accent-bash: #4ade80;
+  --item-accent-file: #60a5fa;
+  --item-accent-search: #22d3ee;
+  --item-accent-web: #f472b6;
+  --item-accent-agent: #fb923c;
+  --item-accent-mcp: #2dd4bf;
+  --item-accent-skill: #facc15;
+  --item-accent-task: #a3e635;
+
+  /* Prompt composer accent */
+  --composer-accent: #d97757;
+  --composer-accent-text: #ffffff;
+
   /* System chat bubble */
   --chat-system-bg: rgba(39, 39, 42, 0.5);
   --chat-system-text: #d4d4d8;
@@ -60,14 +76,14 @@
   --code-line-number: #52525b;
   --code-filename: #60a5fa;
 
-  /* Syntax highlighting - Dark theme */
-  --syntax-string: #4ade80;
-  --syntax-comment: #71717a;
-  --syntax-number: #fb923c;
-  --syntax-keyword: #c084fc;
-  --syntax-type: #facc15;
-  --syntax-operator: #a1a1aa;
-  --syntax-function: #60a5fa;
+  /* Syntax highlighting - Dark theme (JetBrains Darcula palette) */
+  --syntax-string: #6a8759;
+  --syntax-comment: #808080;
+  --syntax-number: #6897bb;
+  --syntax-keyword: #cc7832;
+  --syntax-type: #e8bf6a;
+  --syntax-operator: #a9b7c6;
+  --syntax-function: #ffc66d;
 
   /* Inline code - Linear-style neutral */
   --inline-code-bg: rgba(255, 255, 255, 0.08);
@@ -88,7 +104,8 @@
   --prose-link: #60a5fa;
   --prose-code-bg: rgba(255, 255, 255, 0.08);
   --prose-code-text: #e4e4e7;
-  --prose-pre-bg: #1c1c1e;
+  --prose-pre-bg: #2b2b2b; /* Darcula background */
+  --prose-pre-text: #a9b7c6; /* Darcula foreground */
   --prose-pre-border: rgba(255, 255, 255, 0.1);
   --prose-blockquote-border: rgba(255, 255, 255, 0.1);
   --prose-table-border: rgba(255, 255, 255, 0.05);
@@ -235,6 +252,22 @@
   --tool-item-muted: #6d6b65;
   --tool-item-hover-bg: #eae9e6;
 
+  /* Item accents - color per item kind (icon color in the chat timeline) */
+  --item-accent-output: #6d6b65;
+  --item-accent-thinking: #7c3aed;
+  --item-accent-bash: #15803d;
+  --item-accent-file: #2563eb;
+  --item-accent-search: #0e7490;
+  --item-accent-web: #be185d;
+  --item-accent-agent: #c2410c;
+  --item-accent-mcp: #0f766e;
+  --item-accent-skill: #a16207;
+  --item-accent-task: #4d7c0f;
+
+  /* Prompt composer accent */
+  --composer-accent: #c15f3c;
+  --composer-accent-text: #ffffff;
+
   /* System chat bubble */
   --chat-system-bg: #eae9e6;
   --chat-system-text: #3a3935;
@@ -279,6 +312,7 @@
   --prose-code-bg: rgba(0, 0, 0, 0.05);
   --prose-code-text: #3a3935;
   --prose-pre-bg: #f0efed;
+  --prose-pre-text: #1c1b19;
   --prose-pre-border: #d5d3cf;
   --prose-blockquote-border: #d5d3cf;
   --prose-table-border: #e3e1dd;
