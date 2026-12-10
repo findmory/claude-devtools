@@ -29,6 +29,7 @@ export interface TabUIState {
   expandedAIGroupIds: Set<string>;
 
   /** Which display items within AI groups are expanded: Map<aiGroupId, Set<itemId>> */
+  /** Per AI group: display items the user toggled away from their default (see displayItemDefaults) */
   expandedDisplayItemIds: Map<string, Set<string>>;
 
   /** Which subagent traces are manually expanded (by subagentId) */
@@ -86,7 +87,13 @@ export interface TabUISlice {
   /** Get expanded display item IDs for an AI group in a specific tab */
   getExpandedDisplayItemIdsForTab: (tabId: string, aiGroupId: string) => Set<string>;
   /** Expand a display item for a specific tab (for auto-expand scenarios) */
-  expandDisplayItemForTab: (tabId: string, aiGroupId: string, itemId: string) => void;
+  /** Open an item. `openByDefault` is the item's default from the display settings. */
+  expandDisplayItemForTab: (
+    tabId: string,
+    aiGroupId: string,
+    itemId: string,
+    openByDefault?: boolean
+  ) => void;
 
   // Subagent trace expansion (per-tab)
   /** Toggle subagent trace expansion for a specific tab */
@@ -211,18 +218,20 @@ export const createTabUISlice: StateCreator<AppState, [], [], TabUISlice> = (set
     return tabState?.expandedDisplayItemIds.get(aiGroupId) ?? new Set<string>();
   },
 
-  expandDisplayItemForTab: (tabId: string, aiGroupId: string, itemId: string) => {
+  expandDisplayItemForTab: (tabId, aiGroupId, itemId, openByDefault = false) => {
     const state = get();
     const tabState = state.tabUIStates.get(tabId);
-    const currentSet = tabState?.expandedDisplayItemIds.get(aiGroupId);
-    if (currentSet?.has(itemId)) return; // Already expanded
+    const currentSet = tabState?.expandedDisplayItemIds.get(aiGroupId) ?? new Set<string>();
+    if (openByDefault !== currentSet.has(itemId)) return; // Already open
 
     const newMap = new Map(state.tabUIStates);
     const currentTabState = newMap.get(tabId) ?? createDefaultTabUIState();
 
+    // The set holds items toggled away from their default, so opening flips membership
     const newDisplayItemMap = new Map(currentTabState.expandedDisplayItemIds);
     const newSet = new Set(newDisplayItemMap.get(aiGroupId) ?? new Set<string>());
-    newSet.add(itemId);
+    if (newSet.has(itemId)) newSet.delete(itemId);
+    else newSet.add(itemId);
     newDisplayItemMap.set(aiGroupId, newSet);
 
     newMap.set(tabId, { ...currentTabState, expandedDisplayItemIds: newDisplayItemMap });

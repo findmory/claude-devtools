@@ -37,7 +37,7 @@ interface UseTabUIReturn {
   expandAIGroup: (aiGroupId: string) => void;
   getExpandedDisplayItemIds: (aiGroupId: string) => Set<string>;
   toggleDisplayItemExpansion: (aiGroupId: string, itemId: string) => void;
-  expandDisplayItem: (aiGroupId: string, itemId: string) => void;
+  expandDisplayItem: (aiGroupId: string, itemId: string, openByDefault?: boolean) => void;
   isSubagentTraceExpanded: (subagentId: string) => boolean;
   toggleSubagentTraceExpansion: (subagentId: string) => void;
   expandSubagentTrace: (subagentId: string) => void;
@@ -145,9 +145,9 @@ export function useTabUI(): UseTabUIReturn {
   );
 
   const expandDisplayItem = useCallback(
-    (aiGroupId: string, itemId: string): void => {
+    (aiGroupId: string, itemId: string, openByDefault?: boolean): void => {
       if (!tabId) return;
-      expandDisplayItemForTab(tabId, aiGroupId, itemId);
+      expandDisplayItemForTab(tabId, aiGroupId, itemId, openByDefault);
     },
     [tabId, expandDisplayItemForTab]
   );

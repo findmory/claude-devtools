@@ -4,6 +4,7 @@ import { COLOR_TEXT_MUTED, COLOR_TEXT_SECONDARY } from '@renderer/constants/cssV
 import { useTabUI } from '@renderer/hooks/useTabUI';
 import { useStore } from '@renderer/store';
 import { enhanceAIGroup, type PrecedingSlashInfo } from '@renderer/utils/aiGroupEnhancer';
+import { getDisplayItemDefaults, isKeyOpenByDefault } from '@renderer/utils/displayItemDefaults';
 import { extractSlashInfo, isCommandContent } from '@shared/utils/contentSanitizer';
 import { getModelColorClass } from '@shared/utils/modelParser';
 import { estimateTokens } from '@shared/utils/tokenFormatting';
@@ -291,6 +292,20 @@ const AIChatGroupInner = ({
     [enhanced.displayItems]
   );
 
+  // Which item types start open, from Settings > Appearance
+  const display = useStore((s) => s.appConfig?.display);
+  const itemDefaults = useMemo(() => getDisplayItemDefaults(display), [display]);
+  // Open an item (search or error navigation), respecting its default
+  const openItem = useCallback(
+    (itemId: string) =>
+      expandDisplayItem(
+        aiGroup.id,
+        itemId,
+        isKeyOpenByDefault(itemId, enhanced.displayItems, itemDefaults)
+      ),
+    [expandDisplayItem, aiGroup.id, enhanced.displayItems, itemDefaults]
+  );
+
   // Get expanded item IDs for this AI group (per-tab)
   const expandedItemIds = useMemo(
     () => getExpandedDisplayItemIds(aiGroup.id),
@@ -324,15 +339,9 @@ const AIChatGroupInner = ({
     // No delay needed - navigation coordinator ensures DOM is stable before highlight
     const itemId = findHighlightedItemId(highlightToolUseId);
     if (itemId) {
-      expandDisplayItem(aiGroup.id, itemId);
+      openItem(itemId);
     }
-  }, [
-    highlightToolUseId,
-    containsHighlightedError,
-    aiGroup.id,
-    expandDisplayItem,
-    findHighlightedItemId,
-  ]);
+  }, [highlightToolUseId, containsHighlightedError, aiGroup.id, openItem, findHighlightedItemId]);
 
   // Track which search we've already processed to prevent infinite loops
   const processedSearchRef = useRef<string | null>(null);
@@ -354,7 +363,7 @@ const AIChatGroupInner = ({
 
     // Expand the specific display item containing the search result (uses per-tab state)
     if (searchCurrentDisplayItemId) {
-      expandDisplayItem(aiGroup.id, searchCurrentDisplayItemId);
+      openItem(searchCurrentDisplayItemId);
     }
 
     // If any subagents in this group need their trace expanded for search, expand them
@@ -362,7 +371,7 @@ const AIChatGroupInner = ({
       const item = enhanced.displayItems[i];
       if (item.type === 'subagent' && searchExpandedSubagentIds.has(item.subagent.id)) {
         const subagentItemId = `subagent-${item.subagent.id}-${i}`;
-        expandDisplayItem(aiGroup.id, subagentItemId);
+        openItem(subagentItemId);
       }
     }
   }, [
@@ -371,7 +380,7 @@ const AIChatGroupInner = ({
     searchExpandedSubagentIds,
     enhanced.displayItems,
     aiGroup.id,
-    expandDisplayItem,
+    openItem,
   ]);
 
   // Determine if there's content to toggle
@@ -499,6 +508,7 @@ const AIChatGroupInner = ({
             items={enhanced.displayItems}
             onItemClick={handleItemClick}
             expandedItemIds={expandedItemIds}
+            itemDefaults={itemDefaults}
             aiGroupId={aiGroup.id}
             highlightToolUseId={highlightToolUseId}
             highlightColor={highlightColor}

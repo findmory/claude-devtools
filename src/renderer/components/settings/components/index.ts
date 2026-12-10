@@ -6,3 +6,4 @@ export { SettingRow } from './SettingRow';
 export { SettingsSectionHeader } from './SettingsSectionHeader';
 export { SettingsSelect } from './SettingsSelect';
 export { SettingsToggle } from './SettingsToggle';
+export { ToolDefaultsRow } from './ToolDefaultsRow';

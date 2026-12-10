@@ -195,6 +195,23 @@ describe('tabUISlice', () => {
         store.getState().getExpandedDisplayItemIdsForTab('tab-1', 'group-1').has('item-1')
       ).toBe(true);
     });
+
+    it('leaves an item that is open by default open when expanded programmatically', () => {
+      store.getState().initTabUIState('tab-1');
+
+      // output-1 is already open by default, so nothing is recorded as toggled
+      store.getState().expandDisplayItemForTab('tab-1', 'group-1', 'output-1', true);
+      expect(
+        store.getState().getExpandedDisplayItemIdsForTab('tab-1', 'group-1').has('output-1')
+      ).toBe(false);
+
+      // After the user closes it, expanding opens it again
+      store.getState().toggleDisplayItemExpansionForTab('tab-1', 'group-1', 'output-1');
+      store.getState().expandDisplayItemForTab('tab-1', 'group-1', 'output-1', true);
+      expect(
+        store.getState().getExpandedDisplayItemIdsForTab('tab-1', 'group-1').has('output-1')
+      ).toBe(false);
+    });
   });
 
   describe('Subagent trace expansion - per-tab isolation', () => {

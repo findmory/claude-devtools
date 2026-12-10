@@ -8,6 +8,11 @@ import {
   TOOL_CALL_BORDER,
   TOOL_CALL_TEXT,
 } from '@renderer/constants/cssVariables';
+import {
+  ALL_CLOSED,
+  type DisplayItemDefaults,
+  isDisplayItemOpen,
+} from '@renderer/utils/displayItemDefaults';
 import { formatTokensCompact } from '@renderer/utils/formatters';
 import { format } from 'date-fns';
 import { ChevronRight, Layers, MailOpen } from 'lucide-react';
@@ -27,7 +32,10 @@ import type { TriggerColor } from '@shared/constants/triggerColors';
 interface DisplayItemListProps {
   items: AIGroupDisplayItem[];
   onItemClick: (itemId: string) => void;
+  /** Items toggled away from their default open state */
   expandedItemIds: Set<string>;
+  /** Which item types start open (from display settings) */
+  itemDefaults?: DisplayItemDefaults;
   aiGroupId: string;
   /** Tool use ID to highlight for error deep linking */
   highlightToolUseId?: string;
@@ -65,6 +73,7 @@ export const DisplayItemList = React.memo(function DisplayItemList({
   items,
   onItemClick,
   expandedItemIds,
+  itemDefaults = ALL_CLOSED,
   aiGroupId,
   highlightToolUseId,
   highlightColor,
@@ -86,6 +95,9 @@ export const DisplayItemList = React.memo(function DisplayItemList({
       return true;
     return false;
   };
+
+  const isOpen = (itemKey: string, item: AIGroupDisplayItem): boolean =>
+    isDisplayItemOpen(itemKey, item, expandedItemIds, itemDefaults);
 
   if (!items || items.length === 0) {
     return (
@@ -119,7 +131,7 @@ export const DisplayItemList = React.memo(function DisplayItemList({
                 step={thinkingStep}
                 preview={truncateText(item.content, 150)}
                 onClick={() => onItemClick(itemKey)}
-                isExpanded={expandedItemIds.has(itemKey)}
+                isExpanded={isOpen(itemKey, item)}
               />
             );
             break;
@@ -142,7 +154,7 @@ export const DisplayItemList = React.memo(function DisplayItemList({
                 step={textStep}
                 preview={truncateText(item.content, 150)}
                 onClick={() => onItemClick(itemKey)}
-                isExpanded={expandedItemIds.has(itemKey)}
+                isExpanded={isOpen(itemKey, item)}
               />
             );
             break;
@@ -154,7 +166,7 @@ export const DisplayItemList = React.memo(function DisplayItemList({
               <LinkedToolItem
                 linkedTool={item.tool}
                 onClick={() => onItemClick(itemKey)}
-                isExpanded={expandedItemIds.has(itemKey)}
+                isExpanded={isOpen(itemKey, item)}
                 isHighlighted={highlightToolUseId === item.tool.id}
                 highlightColor={highlightColor}
                 notificationDotColor={notificationColorMap?.get(item.tool.id)}
@@ -186,7 +198,7 @@ export const DisplayItemList = React.memo(function DisplayItemList({
                 step={subagentStep}
                 subagent={item.subagent}
                 onClick={() => onItemClick(itemKey)}
-                isExpanded={expandedItemIds.has(itemKey)}
+                isExpanded={isOpen(itemKey, item)}
                 aiGroupId={aiGroupId}
                 highlightToolUseId={highlightToolUseId}
                 highlightColor={highlightColor}
@@ -203,7 +215,7 @@ export const DisplayItemList = React.memo(function DisplayItemList({
               <SlashItem
                 slash={item.slash}
                 onClick={() => onItemClick(itemKey)}
-                isExpanded={expandedItemIds.has(itemKey)}
+                isExpanded={isOpen(itemKey, item)}
               />
             );
             break;
@@ -215,7 +227,7 @@ export const DisplayItemList = React.memo(function DisplayItemList({
               <TeammateMessageItem
                 teammateMessage={item.teammateMessage}
                 onClick={() => onItemClick(itemKey)}
-                isExpanded={expandedItemIds.has(itemKey)}
+                isExpanded={isOpen(itemKey, item)}
                 onReplyHover={handleReplyHover}
               />
             );
@@ -233,7 +245,7 @@ export const DisplayItemList = React.memo(function DisplayItemList({
                 summary={truncateText(inputContent, 80)}
                 tokenCount={inputTokenCount}
                 onClick={() => onItemClick(itemKey)}
-                isExpanded={expandedItemIds.has(itemKey)}
+                isExpanded={isOpen(itemKey, item)}
               >
                 <MarkdownViewer content={inputContent} copyable />
               </BaseItem>
@@ -244,7 +256,7 @@ export const DisplayItemList = React.memo(function DisplayItemList({
           case 'compact_boundary': {
             itemKey = `compact-${index}`;
             const compactContent = item.content;
-            const compactExpanded = expandedItemIds.has(itemKey);
+            const compactExpanded = isOpen(itemKey, item);
             element = (
               <div>
                 <button

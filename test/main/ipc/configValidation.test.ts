@@ -117,6 +117,22 @@ describe('configValidation', () => {
     }
   });
 
+  it('accepts a list of tool names to open by default', () => {
+    const result = validateConfigUpdatePayload('display', {
+      expandTools: ['Bash', 'Read', 'Bash', 'other'],
+    });
+    expect(result.valid).toBe(true);
+    if (result.valid) {
+      expect(result.data).toEqual({ expandTools: ['Bash', 'Read', 'other'] });
+    }
+  });
+
+  it('rejects expandTools that is not a list of names', () => {
+    expect(validateConfigUpdatePayload('display', { expandTools: true }).valid).toBe(false);
+    expect(validateConfigUpdatePayload('display', { expandTools: ['Bash', 3] }).valid).toBe(false);
+    expect(validateConfigUpdatePayload('display', { expandTools: [''] }).valid).toBe(false);
+  });
+
   it('accepts valid display updates', () => {
     const result = validateConfigUpdatePayload('display', {
       compactMode: true,

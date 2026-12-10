@@ -10,7 +10,13 @@ import { useStore } from '@renderer/store';
 import { getFullResetState } from '@renderer/store/utils/stateResetHelpers';
 import { Check, Copy, FolderOpen, Laptop, Loader2, RotateCcw } from 'lucide-react';
 
-import { SettingRow, SettingsSectionHeader, SettingsSelect, SettingsToggle } from '../components';
+import {
+  SettingRow,
+  SettingsSectionHeader,
+  SettingsSelect,
+  SettingsToggle,
+  ToolDefaultsRow,
+} from '../components';
 
 import type { SafeConfig } from '../hooks/useSettingsConfig';
 import type { ClaudeRootInfo, WslClaudeRootCandidate } from '@shared/types';
@@ -29,6 +35,7 @@ interface GeneralSectionProps {
   readonly saving: boolean;
   readonly onGeneralToggle: (key: keyof AppConfig['general'], value: boolean) => void;
   readonly onDisplayToggle: (key: keyof AppConfig['display'], value: boolean) => void;
+  readonly onExpandToolsChange: (tools: string[]) => void;
   readonly onThemeChange: (value: 'dark' | 'light' | 'system') => void;
 }
 
@@ -37,6 +44,7 @@ export const GeneralSection = ({
   saving,
   onGeneralToggle,
   onDisplayToggle,
+  onExpandToolsChange,
   onThemeChange,
 }: GeneralSectionProps): React.JSX.Element => {
   const [serverStatus, setServerStatus] = useState<HttpServerStatus>({
@@ -296,6 +304,41 @@ export const GeneralSection = ({
         <SettingsToggle
           enabled={safeConfig.general.autoExpandAIGroups ?? false}
           onChange={(v) => onGeneralToggle('autoExpandAIGroups', v)}
+          disabled={saving}
+        />
+      </SettingRow>
+      <SettingRow
+        label="Open output by default"
+        description="Show Claude's text replies inside a response without clicking"
+      >
+        <SettingsToggle
+          enabled={safeConfig.display.expandOutput}
+          onChange={(v) => onDisplayToggle('expandOutput', v)}
+          disabled={saving}
+        />
+      </SettingRow>
+      <SettingRow
+        label="Open thinking by default"
+        description="Show thinking blocks inside a response without clicking"
+      >
+        <SettingsToggle
+          enabled={safeConfig.display.expandThinking}
+          onChange={(v) => onDisplayToggle('expandThinking', v)}
+          disabled={saving}
+        />
+      </SettingRow>
+      <ToolDefaultsRow
+        selected={safeConfig.display.expandTools}
+        onChange={onExpandToolsChange}
+        disabled={saving}
+      />
+      <SettingRow
+        label="Open subagents by default"
+        description="Show subagent runs inside a response without clicking"
+      >
+        <SettingsToggle
+          enabled={safeConfig.display.expandSubagents}
+          onChange={(v) => onDisplayToggle('expandSubagents', v)}
           disabled={saving}
         />
       </SettingRow>

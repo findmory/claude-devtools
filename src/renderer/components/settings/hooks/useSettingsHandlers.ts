@@ -46,6 +46,7 @@ interface SettingsHandlers {
 
   // Display handlers
   handleDisplayToggle: (key: keyof AppConfig['display'], value: boolean) => void;
+  handleExpandToolsChange: (tools: string[]) => void;
 
   // Advanced handlers
   handleResetToDefaults: () => Promise<void>;
@@ -239,6 +240,13 @@ export function useSettingsHandlers({
     [updateConfig]
   );
 
+  const handleExpandToolsChange = useCallback(
+    (tools: string[]) => {
+      void updateConfig('display', { expandTools: tools });
+    },
+    [updateConfig]
+  );
+
   // Advanced handlers
   const handleResetToDefaults = useCallback(async () => {
     if (!confirm('Are you sure you want to reset all settings to defaults?')) {
@@ -295,6 +303,10 @@ export function useSettingsHandlers({
           compactMode: false,
           syntaxHighlighting: true,
           keepContextNavExpanded: false,
+          expandOutput: false,
+          expandThinking: false,
+          expandTools: [],
+          expandSubagents: false,
         },
         sessions: {
           pinnedSessions: {},
@@ -386,6 +398,7 @@ export function useSettingsHandlers({
     handleUpdateTrigger,
     handleRemoveTrigger,
     handleDisplayToggle,
+    handleExpandToolsChange,
     handleResetToDefaults,
     handleExportConfig,
     handleImportConfig,

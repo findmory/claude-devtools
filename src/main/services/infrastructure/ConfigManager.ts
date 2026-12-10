@@ -190,6 +190,12 @@ export interface DisplayConfig {
   compactMode: boolean;
   syntaxHighlighting: boolean;
   keepContextNavExpanded: boolean;
+  /** Items inside a Claude response that start open */
+  expandOutput: boolean;
+  expandThinking: boolean;
+  /** Tool names whose calls start open; 'other' covers tools not listed in Settings */
+  expandTools: string[];
+  expandSubagents: boolean;
 }
 
 export interface SessionsConfig {
@@ -259,6 +265,10 @@ const DEFAULT_CONFIG: AppConfig = {
     compactMode: false,
     syntaxHighlighting: true,
     keepContextNavExpanded: false,
+    expandOutput: false,
+    expandThinking: false,
+    expandTools: [],
+    expandSubagents: false,
   },
   sessions: {
     pinnedSessions: {},
