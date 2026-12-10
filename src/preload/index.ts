@@ -211,6 +211,8 @@ const electronAPI: ElectronAPI = {
     ipcRenderer.invoke('get-session-groups', projectId, sessionId),
   getSessionsByIds: (projectId: string, sessionIds: string[], options?: SessionsByIdsOptions) =>
     ipcRenderer.invoke('get-sessions-by-ids', projectId, sessionIds, options),
+  renameSession: (projectId: string, sessionId: string, title: string) =>
+    ipcRenderer.invoke('rename-session', projectId, sessionId, title),
 
   // Repository grouping (worktree support)
   getRepositoryGroups: () => ipcRenderer.invoke('get-repository-groups'),

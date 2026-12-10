@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { MAX_PANES } from '@renderer/types/panes';
 import { formatShortcut } from '@renderer/utils/stringUtils';
-import { Check, ClipboardCopy, Eye, EyeOff, Pin, PinOff, Terminal } from 'lucide-react';
+import { Check, ClipboardCopy, Eye, EyeOff, Pencil, Pin, PinOff, Terminal } from 'lucide-react';
 
 interface SessionContextMenuProps {
   x: number;
@@ -25,6 +25,8 @@ interface SessionContextMenuProps {
   onSplitRightAndOpen: () => void;
   onTogglePin: () => void;
   onToggleHide: () => void;
+  /** Omitted when the session can't be renamed (e.g. remote sessions) */
+  onRename?: () => void;
 }
 
 export const SessionContextMenu = ({
@@ -40,6 +42,7 @@ export const SessionContextMenu = ({
   onSplitRightAndOpen,
   onTogglePin,
   onToggleHide,
+  onRename,
 }: SessionContextMenuProps): React.JSX.Element => {
   const menuRef = useRef<HTMLDivElement>(null);
   const [copiedField, setCopiedField] = useState<'id' | 'command' | null>(null);
@@ -62,7 +65,7 @@ export const SessionContextMenu = ({
   }, [onClose]);
 
   const menuWidth = 240;
-  const menuHeight = 290;
+  const menuHeight = onRename ? 330 : 290;
   const clampedX = Math.min(x, window.innerWidth - menuWidth - 8);
   const clampedY = Math.min(y, window.innerHeight - menuHeight - 8);
 
@@ -99,7 +102,11 @@ export const SessionContextMenu = ({
       }}
     >
       <MenuItem label="Open in Current Pane" onClick={handleClick(onOpenInCurrentPane)} />
-      <MenuItem label="Open in New Tab" shortcut={`${formatShortcut('')}Click`} onClick={handleClick(onOpenInNewTab)} />
+      <MenuItem
+        label="Open in New Tab"
+        shortcut={`${formatShortcut('')}Click`}
+        onClick={handleClick(onOpenInNewTab)}
+      />
       <div className="mx-2 my-1 border-t" style={{ borderColor: 'var(--color-border)' }} />
       <MenuItem
         label="Split Right and Open"
@@ -107,6 +114,13 @@ export const SessionContextMenu = ({
         disabled={atMaxPanes}
       />
       <div className="mx-2 my-1 border-t" style={{ borderColor: 'var(--color-border)' }} />
+      {onRename && (
+        <MenuItem
+          label="Rename Session"
+          icon={<Pencil className="size-4" />}
+          onClick={handleClick(onRename)}
+        />
+      )}
       <MenuItem
         label={isPinned ? 'Unpin Session' : 'Pin Session'}
         icon={isPinned ? <PinOff className="size-4" /> : <Pin className="size-4" />}

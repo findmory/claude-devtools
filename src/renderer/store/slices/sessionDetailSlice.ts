@@ -12,6 +12,7 @@ import {
   incrementalUpdateConversation,
   transformChunksToConversation,
 } from '@renderer/utils/groupTransformer';
+import { getSessionTitle } from '@renderer/utils/sessionTitle';
 import { createLogger } from '@shared/utils/logger';
 import { isSessionDetailUnchanged } from '@shared/utils/sessionDetailResponse';
 
@@ -264,9 +265,8 @@ export const createSessionDetailSlice: StateCreator<AppState, [], [], SessionDet
       }
       const existingTab = findTabBySession(currentState.openTabs, sessionId);
       if (existingTab && detail) {
-        const newLabel = detail.session.firstMessage
-          ? truncateLabel(detail.session.firstMessage)
-          : `Session ${sessionId.slice(0, 8)}`;
+        const title = getSessionTitle(detail.session);
+        const newLabel = title ? truncateLabel(title) : `Session ${sessionId.slice(0, 8)}`;
         currentState.updateTabLabel(existingTab.id, newLabel);
       }
 

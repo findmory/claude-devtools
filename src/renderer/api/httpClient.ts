@@ -275,6 +275,10 @@ export class HttpAPIClient implements ElectronAPI {
       metadataLevel: options?.metadataLevel,
     });
 
+  // Renaming writes to session files, so it is only offered in the desktop app
+  renameSession = (): Promise<{ success: false; error: string }> =>
+    Promise.resolve({ success: false, error: 'Renaming is only available in the desktop app' });
+
   // ---------------------------------------------------------------------------
   // Repository grouping
   // ---------------------------------------------------------------------------

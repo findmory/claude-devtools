@@ -93,6 +93,10 @@ export interface Session {
   updatedAt?: number;
   /** First user message text (for preview) */
   firstMessage?: string;
+  /** Name given with /rename in Claude Code or Rename in the app */
+  customTitle?: string;
+  /** Title Claude Code generated for the session */
+  aiTitle?: string;
   /** Timestamp of first user message (RFC3339) */
   messageTimestamp?: string;
   /** Whether this session has subagents */

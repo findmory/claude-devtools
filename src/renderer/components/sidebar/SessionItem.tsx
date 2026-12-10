@@ -4,10 +4,12 @@
  * Supports right-click context menu for pane management.
  */
 
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
+import { isElectronMode } from '@renderer/api';
 import { useStore } from '@renderer/store';
+import { getSessionTitle } from '@renderer/utils/sessionTitle';
 import { formatTokensCompact } from '@shared/utils/tokenFormatting';
 import { formatDistanceToNowStrict } from 'date-fns';
 import { EyeOff, MessageSquare, Pin } from 'lucide-react';
@@ -147,6 +149,8 @@ export const SessionItem = React.memo(function SessionItem({
     splitPane,
     togglePinSession,
     toggleHideSession,
+    renameSession,
+    activeContextId,
   } = useStore(
     useShallow((s) => ({
       openTab: s.openTab,
@@ -156,8 +160,60 @@ export const SessionItem = React.memo(function SessionItem({
       splitPane: s.splitPane,
       togglePinSession: s.togglePinSession,
       toggleHideSession: s.toggleHideSession,
+      renameSession: s.renameSession,
+      activeContextId: s.activeContextId,
     }))
   );
+
+  const title = getSessionTitle(session);
+  // Renaming writes to the session file, so only local sessions in the desktop app
+  const canRename = isElectronMode() && activeContextId === 'local' && !!activeProjectId;
+  const [isRenaming, setIsRenaming] = useState(false);
+  const [renameError, setRenameError] = useState<string | null>(null);
+  const [savingName, setSavingName] = useState(false);
+  // Ref, not state: Enter disables the input, which blurs it and would save twice
+  const savingRef = useRef(false);
+  const renameInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (isRenaming && renameInputRef.current) {
+      renameInputRef.current.value = title ?? '';
+      renameInputRef.current.focus();
+      renameInputRef.current.select();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when rename starts, so a list refresh doesn't reset what the user typed
+  }, [isRenaming]);
+
+  const startRename = useCallback(() => {
+    if (!canRename) return;
+    setRenameError(null);
+    setIsRenaming(true);
+  }, [canRename]);
+
+  const cancelRename = useCallback(() => {
+    setIsRenaming(false);
+    setRenameError(null);
+  }, []);
+
+  const commitRename = useCallback(async () => {
+    if (savingRef.current || !activeProjectId) return;
+    const value = renameInputRef.current?.value.trim() ?? '';
+    if (!value || value === title) {
+      cancelRename();
+      return;
+    }
+    savingRef.current = true;
+    setSavingName(true);
+    const error = await renameSession(activeProjectId, session.id, value);
+    savingRef.current = false;
+    setSavingName(false);
+    if (error) {
+      setRenameError(error);
+      renameInputRef.current?.focus();
+      return;
+    }
+    cancelRename();
+  }, [activeProjectId, title, renameSession, session.id, cancelRename]);
 
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
 
@@ -178,7 +234,7 @@ export const SessionItem = React.memo(function SessionItem({
         type: 'session',
         sessionId: session.id,
         projectId: activeProjectId,
-        label: session.firstMessage?.slice(0, 50) ?? 'Session',
+        label: title?.slice(0, 50) ?? 'Session',
       },
       forceNewTab ? { forceNewTab } : { replaceActiveTab: true }
     );
@@ -191,7 +247,7 @@ export const SessionItem = React.memo(function SessionItem({
     setContextMenu({ x: e.clientX, y: e.clientY });
   }, []);
 
-  const sessionLabel = session.firstMessage?.slice(0, 50) ?? 'Session';
+  const sessionLabel = title?.slice(0, 50) ?? 'Session';
 
   const handleOpenInCurrentPane = useCallback(() => {
     if (!activeProjectId) return;
@@ -245,6 +301,7 @@ export const SessionItem = React.memo(function SessionItem({
     <>
       <button
         onClick={handleClick}
+        onDoubleClick={startRename}
         onContextMenu={handleContextMenu}
         className={`h-[48px] w-full overflow-hidden border-b px-3 py-2 text-left transition-all duration-150 ${isActive ? '' : 'bg-transparent hover:opacity-80'} `}
         style={{
@@ -267,17 +324,53 @@ export const SessionItem = React.memo(function SessionItem({
           {session.isOngoing && <OngoingIndicator />}
           {isPinned && <Pin className="size-2.5 shrink-0 text-blue-400" />}
           {isHidden && <EyeOff className="size-2.5 shrink-0 text-zinc-500" />}
-          <span
-            className="truncate text-[13px] font-medium leading-tight"
-            style={{ color: isActive ? 'var(--color-text)' : 'var(--color-text-muted)' }}
-          >
-            {session.firstMessage ?? 'Untitled'}
-          </span>
+          {isRenaming ? (
+            <input
+              ref={renameInputRef}
+              aria-label="Session name"
+              maxLength={200}
+              disabled={savingName}
+              title={renameError ?? undefined}
+              onClick={(e) => e.stopPropagation()}
+              onDoubleClick={(e) => e.stopPropagation()}
+              onKeyDown={(e) => {
+                e.stopPropagation();
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  void commitRename();
+                } else if (e.key === 'Escape') {
+                  e.preventDefault();
+                  cancelRename();
+                }
+              }}
+              onChange={() => renameError && setRenameError(null)}
+              onBlur={() => void commitRename()}
+              className="min-w-0 flex-1 rounded border bg-transparent px-1 text-[13px] font-medium leading-tight outline-none"
+              style={{
+                color: 'var(--color-text)',
+                borderColor: renameError ? '#f87171' : 'var(--color-border-emphasis)',
+              }}
+            />
+          ) : (
+            <span
+              className="truncate text-[13px] font-medium leading-tight"
+              style={{ color: isActive ? 'var(--color-text)' : 'var(--color-text-muted)' }}
+            >
+              {title ?? 'Untitled'}
+            </span>
+          )}
         </div>
+
+        {/* A failed rename replaces the second line until the user edits or cancels */}
+        {renameError && (
+          <div className="mt-0.5 truncate text-[10px] leading-tight text-red-400">
+            {renameError}
+          </div>
+        )}
 
         {/* Second line: message count + time + context consumption */}
         <div
-          className="mt-0.5 flex items-center gap-2 text-[10px] leading-tight"
+          className={`mt-0.5 items-center gap-2 text-[10px] leading-tight ${renameError ? 'hidden' : 'flex'}`}
           style={{ color: 'var(--color-text-muted)' }}
         >
           <span className="flex items-center gap-0.5">
@@ -320,6 +413,7 @@ export const SessionItem = React.memo(function SessionItem({
             onSplitRightAndOpen={handleSplitRightAndOpen}
             onTogglePin={() => void togglePinSession(session.id)}
             onToggleHide={() => void toggleHideSession(session.id)}
+            onRename={canRename ? startRename : undefined}
           />,
           document.body
         )}

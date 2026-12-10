@@ -22,6 +22,11 @@ import {
   type SessionsByIdsOptions,
   type SessionsPaginationOptions,
 } from '../types';
+import {
+  appendSessionTitle,
+  MAX_SESSION_TITLE_LENGTH,
+  normalizeSessionTitle,
+} from '../utils/sessionTitle';
 
 import { coercePageLimit, validateProjectId, validateSessionId } from './guards';
 
@@ -51,6 +56,7 @@ export function registerSessionHandlers(ipcMain: IpcMain): void {
   ipcMain.handle('get-session-groups', handleGetSessionGroups);
   ipcMain.handle('get-session-metrics', handleGetSessionMetrics);
   ipcMain.handle('get-waterfall-data', handleGetWaterfallData);
+  ipcMain.handle('rename-session', handleRenameSession);
 
   logger.info('Session handlers registered');
 }
@@ -66,6 +72,7 @@ export function removeSessionHandlers(ipcMain: IpcMain): void {
   ipcMain.removeHandler('get-session-groups');
   ipcMain.removeHandler('get-session-metrics');
   ipcMain.removeHandler('get-waterfall-data');
+  ipcMain.removeHandler('rename-session');
 
   logger.info('Session handlers removed');
 }
@@ -73,6 +80,45 @@ export function removeSessionHandlers(ipcMain: IpcMain): void {
 // =============================================================================
 // Handler Implementations
 // =============================================================================
+
+/**
+ * Handler for 'rename-session' IPC call.
+ * Appends a custom-title line to the session file, as Claude Code's /rename does.
+ */
+async function handleRenameSession(
+  _event: IpcMainInvokeEvent,
+  projectId: unknown,
+  sessionId: unknown,
+  title: unknown
+): Promise<{ success: true; title: string } | { success: false; error: string }> {
+  const validatedProject = validateProjectId(projectId);
+  const validatedSession = validateSessionId(sessionId);
+  if (!validatedProject.valid || !validatedSession.valid) {
+    return { success: false, error: 'Invalid session' };
+  }
+  const cleanTitle = normalizeSessionTitle(title);
+  if (!cleanTitle) {
+    return {
+      success: false,
+      error: `Name must be 1 to ${MAX_SESSION_TITLE_LENGTH} characters`,
+    };
+  }
+  try {
+    const context = registry.getActive();
+    if (context.type !== 'local') {
+      return { success: false, error: 'Sessions can only be renamed on this computer' };
+    }
+    const filePath = context.projectScanner.getSessionPath(
+      validatedProject.value!,
+      validatedSession.value!
+    );
+    await appendSessionTitle(filePath, validatedSession.value!, cleanTitle);
+    return { success: true, title: cleanTitle };
+  } catch (error) {
+    logger.error(`Error renaming session ${String(sessionId)}:`, error);
+    return { success: false, error: 'Could not save the new name' };
+  }
+}
 
 /**
  * Handler for 'get-sessions' IPC call.
