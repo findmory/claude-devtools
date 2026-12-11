@@ -10,6 +10,7 @@ import { createConfigSlice } from './slices/configSlice';
 import { createConnectionSlice } from './slices/connectionSlice';
 import { createContextSlice } from './slices/contextSlice';
 import { createConversationSlice } from './slices/conversationSlice';
+import { createLinkSlice } from './slices/linkSlice';
 import { createMemorySlice } from './slices/memorySlice';
 import { createNotificationSlice } from './slices/notificationSlice';
 import { createPaneSlice } from './slices/paneSlice';
@@ -49,6 +50,7 @@ export const useStore = create<AppState>()((...args) => ({
   ...createUpdateSlice(...args),
   ...createMemorySlice(...args),
   ...createAgentSlice(...args),
+  ...createLinkSlice(...args),
 }));
 
 // =============================================================================

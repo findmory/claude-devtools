@@ -44,6 +44,13 @@ export interface MockElectronAPI {
   validateMentions: ReturnType<typeof vi.fn>;
   openPath: ReturnType<typeof vi.fn>;
   openExternal: ReturnType<typeof vi.fn>;
+  links: {
+    getState: ReturnType<typeof vi.fn>;
+    open: ReturnType<typeof vi.fn>;
+    setRepoChoice: ReturnType<typeof vi.fn>;
+    setLastProfile: ReturnType<typeof vi.fn>;
+    onOpenRequest: ReturnType<typeof vi.fn>;
+  };
   notifications: {
     onNew: ReturnType<typeof vi.fn>;
     onUpdated: ReturnType<typeof vi.fn>;
@@ -119,6 +126,23 @@ export function createMockElectronAPI(): MockElectronAPI {
     validateMentions: vi.fn().mockResolvedValue({}),
     openPath: vi.fn().mockResolvedValue({ success: true }),
     openExternal: vi.fn().mockResolvedValue({ success: true }),
+    links: {
+      getState: vi.fn().mockResolvedValue({
+        chromeAvailable: false,
+        profiles: [],
+        repoChoices: {},
+        lastProfileDir: null,
+      }),
+      open: vi.fn().mockResolvedValue({ success: true }),
+      setRepoChoice: vi.fn().mockResolvedValue({
+        chromeAvailable: false,
+        profiles: [],
+        repoChoices: {},
+        lastProfileDir: null,
+      }),
+      setLastProfile: vi.fn().mockResolvedValue(undefined),
+      onOpenRequest: vi.fn().mockReturnValue(() => undefined),
+    },
     notifications: {
       onNew: vi.fn().mockReturnValue(() => undefined),
       onUpdated: vi.fn().mockReturnValue(() => undefined),

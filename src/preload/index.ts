@@ -42,6 +42,11 @@ import {
   HTTP_SERVER_GET_STATUS,
   HTTP_SERVER_START,
   HTTP_SERVER_STOP,
+  LINKS_GET_STATE,
+  LINKS_OPEN,
+  LINKS_OPEN_REQUEST,
+  LINKS_SET_LAST_PROFILE,
+  LINKS_SET_REPO_CHOICE,
   MEMORY_CHANGED,
   MEMORY_COPY_PATH,
   MEMORY_GET_INDEX,
@@ -119,6 +124,8 @@ import type {
   FileChangedEvent,
   FileViewability,
   HttpServerStatus,
+  LinkProfilesState,
+  LinkTarget,
   MemoryIndex,
   MemoryOpenResult,
   MemoryReadFileResult,
@@ -432,6 +439,25 @@ const electronAPI: ElectronAPI = {
   openPath: (targetPath: string, projectRoot?: string) =>
     ipcRenderer.invoke('shell:openPath', targetPath, projectRoot),
   openExternal: (url: string) => ipcRenderer.invoke('shell:openExternal', url),
+
+  // Links: Chrome profile per repository
+  links: {
+    getState: () => ipcRenderer.invoke(LINKS_GET_STATE) as Promise<LinkProfilesState>,
+    open: (url: string, target: LinkTarget) => ipcRenderer.invoke(LINKS_OPEN, url, target),
+    setRepoChoice: (repositoryId: string, target: LinkTarget | null) =>
+      ipcRenderer.invoke(LINKS_SET_REPO_CHOICE, repositoryId, target) as Promise<LinkProfilesState>,
+    setLastProfile: (profileDir: string) =>
+      ipcRenderer.invoke(LINKS_SET_LAST_PROFILE, profileDir) as Promise<void>,
+    onOpenRequest: (callback: (url: string) => void): (() => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, url: unknown): void => {
+        if (typeof url === 'string') callback(url);
+      };
+      ipcRenderer.on(LINKS_OPEN_REQUEST, listener);
+      return (): void => {
+        ipcRenderer.removeListener(LINKS_OPEN_REQUEST, listener);
+      };
+    },
+  },
 
   // Window controls (when title bar is hidden, e.g. Windows / Linux)
   windowControls: {

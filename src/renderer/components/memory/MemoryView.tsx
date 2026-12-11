@@ -16,8 +16,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 
-import { api } from '@renderer/api';
 import { markdownComponents } from '@renderer/components/chat/markdownComponents';
+import { ExternalLink } from '@renderer/components/common/ExternalLink';
 import { useStore } from '@renderer/store';
 import { Check, Copy } from 'lucide-react';
 import remarkGfm from 'remark-gfm';
@@ -255,21 +255,15 @@ export const MemoryView = ({ projectId }: MemoryViewProps): React.JSX.Element =>
         // External link: open in the system browser via the same bridge the
         // rest of the app uses, and never let the renderer navigate itself.
         return (
-          <a
+          <ExternalLink
             {...rest}
-            href={href}
-            onClick={(e): void => {
-              if (typeof href !== 'string') return;
-              e.preventDefault();
-              void api.openExternal(href);
-            }}
-            target="_blank"
+            href={typeof href === 'string' ? href : undefined}
             rel="noreferrer noopener"
             className="underline decoration-dotted underline-offset-2"
             style={{ color: 'var(--prose-link)' }}
           >
             {children}
-          </a>
+          </ExternalLink>
         );
       },
     }),

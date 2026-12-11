@@ -328,3 +328,22 @@ export const AGENT_PLUGIN_PANES = 'agent:pluginPanes';
 
 /** Event: a plugin redrew; refetch pane trees */
 export const AGENT_PLUGIN_INVALIDATE = 'agent:pluginInvalidate';
+
+// =============================================================================
+// Link Profile API Channels (Chrome profile per repository)
+// =============================================================================
+
+/** Get Chrome profiles and saved per-repo choices */
+export const LINKS_GET_STATE = 'links:get-state';
+
+/** Open a URL in the system default or a Chrome profile */
+export const LINKS_OPEN = 'links:open';
+
+/** Save or clear a repository's link choice */
+export const LINKS_SET_REPO_CHOICE = 'links:set-repo-choice';
+
+/** Remember the most recently picked Chrome profile */
+export const LINKS_SET_LAST_PROFILE = 'links:set-last-profile';
+
+/** Event: main caught a new-window link and hands it to the renderer's opener */
+export const LINKS_OPEN_REQUEST = 'links:open-request';

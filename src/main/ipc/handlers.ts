@@ -25,6 +25,7 @@ import {
 } from './context';
 
 const logger = createLogger('IPC:handlers');
+import { registerLinkHandlers, removeLinkHandlers } from './links';
 import { initializeMemoryHandlers, registerMemoryHandlers, removeMemoryHandlers } from './memory';
 import { registerNotificationHandlers, removeNotificationHandlers } from './notifications';
 import {
@@ -94,6 +95,7 @@ export function initializeIpcHandlers(
   registerSubagentHandlers(ipcMain);
   registerValidationHandlers(ipcMain);
   registerUtilityHandlers(ipcMain);
+  registerLinkHandlers(ipcMain);
   registerNotificationHandlers(ipcMain);
   registerConfigHandlers(ipcMain);
   registerUpdaterHandlers(ipcMain);
@@ -118,6 +120,7 @@ export function removeIpcHandlers(): void {
   removeSubagentHandlers(ipcMain);
   removeValidationHandlers(ipcMain);
   removeUtilityHandlers(ipcMain);
+  removeLinkHandlers(ipcMain);
   removeNotificationHandlers(ipcMain);
   removeConfigHandlers(ipcMain);
   removeUpdaterHandlers(ipcMain);

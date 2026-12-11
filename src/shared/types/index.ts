@@ -21,3 +21,6 @@ export type * from './visualization';
 // Re-export API types (ElectronAPI, ConfigAPI, etc.)
 export type * from './api';
 export { normalizeSshAuthMethod } from './api';
+
+// Re-export link profile types (Chrome profile per repository)
+export type * from './linkProfiles';

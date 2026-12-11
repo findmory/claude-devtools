@@ -6,7 +6,8 @@
  * to untrusted content.
  */
 
-import { shell } from 'electron';
+/** Mirrored from preload/constants/ipcChannels.ts (main cannot import preload) */
+const LINKS_OPEN_REQUEST = 'links:open-request';
 
 /**
  * True only when targetUrl is the app's own page. Compares protocol, host and
@@ -28,7 +29,8 @@ export function isAppNavigation(targetUrl: string, appUrl: string): boolean {
 
 /**
  * Blocks will-navigate and will-redirect to anything but the app page, and
- * denies every new window. http(s) targets open in the system browser.
+ * denies every new window. http(s) targets go to the renderer's link opener,
+ * which picks the system browser or the repo's Chrome profile.
  *
  * Before the first load getAppUrl() is empty, and nothing is blocked. Programmatic
  * loadURL and loadFile calls do not fire will-navigate, so the initial load is
@@ -49,7 +51,8 @@ export function attachNavigationGuards(
 
   contents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//i.test(url)) {
-      void shell.openExternal(url);
+      // The renderer's opener knows the repo and its Chrome profile choice
+      contents.send(LINKS_OPEN_REQUEST, url);
     }
     return { action: 'deny' };
   });

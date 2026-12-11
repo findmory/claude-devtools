@@ -1,8 +1,8 @@
 import React from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 
-import { api } from '@renderer/api';
 import { CopyButton } from '@renderer/components/common/CopyButton';
+import { ExternalLink } from '@renderer/components/common/ExternalLink';
 import {
   CODE_BG,
   CODE_BORDER,
@@ -110,19 +110,13 @@ function createViewerMarkdownComponents(searchCtx: SearchContext | null): Compon
 
     // Links — inline element, no hl(); parent block element's hl() descends here
     a: ({ href, children }) => (
-      <a
+      <ExternalLink
         href={href}
         className="cursor-pointer no-underline hover:underline"
         style={{ color: PROSE_LINK }}
-        onClick={(e) => {
-          e.preventDefault();
-          if (href) {
-            void api.openExternal(href);
-          }
-        }}
       >
         {children}
-      </a>
+      </ExternalLink>
     ),
 
     // Strong/Bold — inline element, no hl()
