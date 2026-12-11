@@ -2,16 +2,22 @@ import React from 'react';
 import ReactMarkdown from 'react-markdown';
 
 import { useStore } from '@renderer/store';
+import { remarkFilePathLinks } from '@renderer/utils/remarkFilePathLinks';
 import { AlertTriangle, CheckCircle, FileCheck, XCircle } from 'lucide-react';
 import remarkGfm from 'remark-gfm';
 import { useShallow } from 'zustand/react/shallow';
 
 import { CopyButton } from '../common/CopyButton';
 
+import { withFilePathLinks } from './filePathLinkComponents';
 import { createMarkdownComponents, markdownComponents } from './markdownComponents';
 import { createSearchContext, EMPTY_SEARCH_MATCHES } from './searchHighlightUtils';
 
 import type { AIGroupLastOutput } from '@renderer/types/groups';
+
+/** Text output: paths in prose become file viewer links */
+const TEXT_REMARK_PLUGINS = [remarkGfm, remarkFilePathLinks];
+const linkedMarkdownComponents = withFilePathLinks(markdownComponents);
 
 interface LastOutputDisplayProps {
   lastOutput: AIGroupLastOutput | null;
@@ -56,6 +62,7 @@ export const LastOutputDisplay = ({
   // When search is active, create fresh each render (match counter is stateful and must start at 0)
   // useMemo would cache stale closures when parent re-renders without search deps changing
   const mdComponents = searchCtx ? createMarkdownComponents(searchCtx) : markdownComponents;
+  const textComponents = searchCtx ? withFilePathLinks(mdComponents) : linkedMarkdownComponents;
 
   if (!lastOutput) {
     return null;
@@ -79,7 +86,7 @@ export const LastOutputDisplay = ({
 
         {/* Content - scrollable */}
         <div className="max-h-96 overflow-y-auto px-4 py-3" data-search-content>
-          <ReactMarkdown remarkPlugins={[remarkGfm]} components={mdComponents}>
+          <ReactMarkdown remarkPlugins={TEXT_REMARK_PLUGINS} components={textComponents}>
             {textContent}
           </ReactMarkdown>
         </div>
