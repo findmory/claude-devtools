@@ -37,7 +37,8 @@ import {
   isCaretOnLastLine,
   stepHistory,
 } from '@renderer/utils/composerInput';
-import { ArrowUp, Loader2, MonitorX, Plus, Square, X } from 'lucide-react';
+import { isMacOS } from '@renderer/utils/keyboardUtils';
+import { ArrowUp, Loader2, MonitorX, Plus, Send, Square, X } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 
 import { AgentRequestCard } from './AgentRequestCards';

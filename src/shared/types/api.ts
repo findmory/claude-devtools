@@ -594,6 +594,44 @@ export interface AgentAPI {
 }
 
 // =============================================================================
+// File Viewer API (files Claude mentions, shown in the right pane)
+// =============================================================================
+
+export type FileViewKind = 'markdown' | 'text';
+
+export interface FileViewability {
+  viewable: boolean;
+  /** Absolute path after ~ expansion and resolving against the project root */
+  resolvedPath?: string;
+  kind?: FileViewKind;
+}
+
+export type FileReadFailure = 'missing' | 'too-large' | 'binary' | 'denied';
+
+export type ReadTextFileResult =
+  | { ok: true; content: string; kind: FileViewKind; size: number; mtimeMs: number }
+  | { ok: false; reason: FileReadFailure };
+
+/** Sent on file:changed when a watched file changes */
+export interface FileChangedEvent {
+  /** Watch id returned by watch() */
+  id: string;
+  path: string;
+}
+
+export interface FileViewerAPI {
+  checkViewable: (
+    paths: string[],
+    projectRoot: string | null
+  ) => Promise<Record<string, FileViewability>>;
+  readText: (filePath: string, projectRoot: string | null) => Promise<ReadTextFileResult>;
+  /** Returns a watch id, or null when the file can't be watched */
+  watch: (filePath: string, projectRoot: string | null) => Promise<string | null>;
+  unwatch: (id: string) => Promise<void>;
+  onChanged: (callback: (event: FileChangedEvent) => void) => () => void;
+}
+
+// =============================================================================
 // Main Electron API
 // =============================================================================
 
@@ -740,6 +778,8 @@ export interface ElectronAPI {
 
   // Memory API — per-project Claude memory viewer
   memory: MemoryAPI;
+  /** Files Claude mentions, shown in the right pane (Electron only; undefined in browser/HTTP mode) */
+  fileViewer?: FileViewerAPI;
 
   /** Send prompts to sessions (Electron only; undefined in browser/HTTP mode) */
   agent?: AgentAPI;

@@ -32,6 +32,11 @@ import {
   CONTEXT_GET_ACTIVE,
   CONTEXT_LIST,
   CONTEXT_SWITCH,
+  FILE_CHANGED,
+  FILE_CHECK_VIEWABLE,
+  FILE_READ_TEXT,
+  FILE_UNWATCH,
+  FILE_WATCH,
   FIND_SESSION_BY_ID,
   FIND_SESSIONS_BY_PARTIAL_ID,
   HTTP_SERVER_GET_STATUS,
@@ -111,6 +116,8 @@ import type {
   ClaudeRootInfo,
   ContextInfo,
   ElectronAPI,
+  FileChangedEvent,
+  FileViewability,
   HttpServerStatus,
   MemoryIndex,
   MemoryOpenResult,
@@ -121,6 +128,7 @@ import type {
   PluginPanesState,
   PluginUiAction,
   PluginUiNode,
+  ReadTextFileResult,
   SessionsByIdsOptions,
   SessionsPaginationOptions,
   SshConfigHostEntry,
@@ -569,6 +577,31 @@ const electronAPI: ElectronAPI = {
       ipcRenderer.on(MEMORY_CHANGED, listener);
       return (): void => {
         ipcRenderer.removeListener(MEMORY_CHANGED, listener);
+      };
+    },
+  },
+
+  // File viewer: files Claude mentions, shown in the right pane
+  fileViewer: {
+    checkViewable: (
+      paths: string[],
+      projectRoot: string | null
+    ): Promise<Record<string, FileViewability>> =>
+      ipcRenderer.invoke(FILE_CHECK_VIEWABLE, paths, projectRoot) as Promise<
+        Record<string, FileViewability>
+      >,
+    readText: (filePath: string, projectRoot: string | null): Promise<ReadTextFileResult> =>
+      ipcRenderer.invoke(FILE_READ_TEXT, filePath, projectRoot) as Promise<ReadTextFileResult>,
+    watch: (filePath: string, projectRoot: string | null): Promise<string | null> =>
+      ipcRenderer.invoke(FILE_WATCH, filePath, projectRoot) as Promise<string | null>,
+    unwatch: (id: string): Promise<void> =>
+      ipcRenderer.invoke(FILE_UNWATCH, id) as Promise<void>,
+    onChanged: (callback: (event: FileChangedEvent) => void): (() => void) => {
+      const listener = (_e: Electron.IpcRendererEvent, data: FileChangedEvent): void =>
+        callback(data);
+      ipcRenderer.on(FILE_CHANGED, listener);
+      return (): void => {
+        ipcRenderer.removeListener(FILE_CHANGED, listener);
       };
     },
   },

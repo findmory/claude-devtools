@@ -14,7 +14,7 @@ ipc/
 ├── search.ts            # Session content search
 ├── sessions.ts          # Session operations, pagination
 ├── subagents.ts         # Subagent detail drill-down
-├── utility.ts           # Shell operations, file reading
+├── utility.ts           # Shell operations, file reading, file viewer (check, read, watch)
 └── validation.ts        # Path validation, file mentioning
 ```
 

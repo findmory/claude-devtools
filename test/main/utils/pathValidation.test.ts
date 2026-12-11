@@ -299,4 +299,57 @@ describe('pathValidation', () => {
       fs.rmSync(tempRoot, { recursive: true, force: true });
     });
   });
+
+  describe.skipIf(process.platform === 'win32')('Claude temp roots', () => {
+    it('allows paths inside /private/tmp/claude-*', () => {
+      expect(
+        isPathWithinAllowedDirectories('/private/tmp/claude-501/s/abc/scratchpad/x.md', null)
+      ).toBe(true);
+    });
+
+    it('allows paths inside /tmp/claude-*', () => {
+      expect(isPathWithinAllowedDirectories('/tmp/claude-501/x.md', null)).toBe(true);
+    });
+
+    it('refuses other folders in /tmp', () => {
+      expect(isPathWithinAllowedDirectories('/tmp/other/x.md', null)).toBe(false);
+      expect(isPathWithinAllowedDirectories('/tmp/x.md', null)).toBe(false);
+      expect(isPathWithinAllowedDirectories('/tmp/claude-/x.md', null)).toBe(false);
+    });
+
+    it('refuses look-alike parents', () => {
+      expect(isPathWithinAllowedDirectories('/var/tmp/claude-501/x.md', null)).toBe(false);
+      expect(isPathWithinAllowedDirectories('/tmpx/claude-501/x.md', null)).toBe(false);
+    });
+
+    describe('with real files', () => {
+      let tempRoot: string;
+
+      beforeEach(() => {
+        tempRoot = fs.mkdtempSync('/tmp/claude-devtools-test-');
+      });
+
+      afterEach(() => {
+        fs.rmSync(tempRoot, { recursive: true, force: true });
+      });
+
+      it('allows a real file in a temp root (realpath may be /private/tmp)', () => {
+        const file = path.join(tempRoot, 'notes.md');
+        fs.writeFileSync(file, '# hi');
+        expect(validateFilePath(file, null).valid).toBe(true);
+      });
+
+      it('refuses a symlink from a temp root to outside', () => {
+        const link = path.join(tempRoot, 'hosts.md');
+        fs.symlinkSync('/etc/hosts', link);
+        expect(validateFilePath(link, null).valid).toBe(false);
+      });
+
+      it('refuses a sensitive file inside a temp root', () => {
+        const envFile = path.join(tempRoot, '.env');
+        fs.writeFileSync(envFile, 'SECRET=1');
+        expect(validateFilePath(envFile, null).valid).toBe(false);
+      });
+    });
+  });
 });

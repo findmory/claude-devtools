@@ -210,6 +210,25 @@ export const MEMORY_COPY_PATH = 'memory:copyPath';
 /** Memory file change event (main → renderer) */
 export const MEMORY_CHANGED = 'memory:changed';
 
+// =============================================================================
+// File viewer: files Claude mentions, shown in the right pane
+// =============================================================================
+
+/** Which of these paths can be shown */
+export const FILE_CHECK_VIEWABLE = 'file:check-viewable';
+
+/** Read a viewable file as text */
+export const FILE_READ_TEXT = 'file:read-text';
+
+/** Start watching an open file */
+export const FILE_WATCH = 'file:watch';
+
+/** Stop watching an open file */
+export const FILE_UNWATCH = 'file:unwatch';
+
+/** A watched file changed (main → renderer) */
+export const FILE_CHANGED = 'file:changed';
+
 /** Find sessions whose IDs contain a given hex fragment */
 export const FIND_SESSIONS_BY_PARTIAL_ID = 'find-sessions-by-partial-id';
 

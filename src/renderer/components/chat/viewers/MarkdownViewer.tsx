@@ -23,10 +23,12 @@ import {
   PROSE_TABLE_HEADER_BG,
 } from '@renderer/constants/cssVariables';
 import { useStore } from '@renderer/store';
+import { remarkFilePathLinks } from '@renderer/utils/remarkFilePathLinks';
 import { FileText } from 'lucide-react';
 import remarkGfm from 'remark-gfm';
 import { useShallow } from 'zustand/react/shallow';
 
+import { withFilePathLinks } from '../filePathLinkComponents';
 import {
   createSearchContext,
   EMPTY_SEARCH_MATCHES,
@@ -51,6 +53,8 @@ interface MarkdownViewerProps {
   itemId?: string;
   /** When true, shows a copy button (overlay when no label, inline in header when label exists) */
   copyable?: boolean;
+  /** When true, file paths in the text link to the right panel's file viewer */
+  linkFilePaths?: boolean;
 }
 
 // =============================================================================
@@ -294,6 +298,9 @@ function createViewerMarkdownComponents(searchCtx: SearchContext | null): Compon
 
 /** Default components without search highlighting */
 const defaultComponents = createViewerMarkdownComponents(null);
+const linkedDefaultComponents = withFilePathLinks(defaultComponents);
+const DEFAULT_REMARK_PLUGINS = [remarkGfm];
+const LINKED_REMARK_PLUGINS = [remarkGfm, remarkFilePathLinks];
 
 // =============================================================================
 // Component
@@ -306,6 +313,7 @@ export const MarkdownViewer: React.FC<MarkdownViewerProps> = ({
   label,
   itemId,
   copyable = false,
+  linkFilePaths = false,
 }) => {
   // Only re-render if THIS item has search matches
   const { searchQuery, searchMatches, currentSearchIndex } = useStore(
@@ -328,7 +336,12 @@ export const MarkdownViewer: React.FC<MarkdownViewerProps> = ({
   // Create markdown components with optional search highlighting
   // When search is active, create fresh each render (match counter is stateful and must start at 0)
   // useMemo would cache stale closures when parent re-renders without search deps changing
-  const components = searchCtx ? createViewerMarkdownComponents(searchCtx) : defaultComponents;
+  const baseComponents = searchCtx ? createViewerMarkdownComponents(searchCtx) : defaultComponents;
+  const components = !linkFilePaths
+    ? baseComponents
+    : searchCtx
+      ? withFilePathLinks(baseComponents)
+      : linkedDefaultComponents;
 
   return (
     <div
@@ -366,7 +379,10 @@ export const MarkdownViewer: React.FC<MarkdownViewerProps> = ({
       {/* Markdown content with scroll */}
       <div className={`overflow-auto ${maxHeight}`}>
         <div className="p-4">
-          <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+          <ReactMarkdown
+            remarkPlugins={linkFilePaths ? LINKED_REMARK_PLUGINS : DEFAULT_REMARK_PLUGINS}
+            components={components}
+          >
             {content}
           </ReactMarkdown>
         </div>

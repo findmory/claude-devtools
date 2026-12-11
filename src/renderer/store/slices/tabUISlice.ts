@@ -142,6 +142,7 @@ export const createTabUISlice: StateCreator<AppState, [], [], TabUISlice> = (set
 
   cleanupTabUIState: (tabId: string) => {
     const state = get();
+    state.closeFilePane(tabId);
     if (!state.tabUIStates.has(tabId)) return;
 
     const newMap = new Map(state.tabUIStates);

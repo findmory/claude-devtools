@@ -1,7 +1,8 @@
 /**
  * RightPanel - Collapsible, resizable column on the right of the window.
  *
- * Stacks foldable sections top to bottom: one per plugin pane the active
+ * Stacks foldable sections top to bottom: the file the active session tab
+ * opened from a link (if any), then one per plugin pane the active
  * session tab has open (e.g. /git), then the embedded terminal. Unfolded
  * sections share the height. The terminal starts a shell in the working
  * directory of the focused pane's active session tab. Hiding the column or
@@ -12,12 +13,13 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { api, isElectronMode } from '@renderer/api';
 import { useStore } from '@renderer/store';
-import { pluginSectionKey, TERMINAL_SECTION_KEY } from '@renderer/store/slices/uiSlice';
+import { FILE_SECTION_KEY, pluginSectionKey, TERMINAL_SECTION_KEY } from '@renderer/store/slices/uiSlice';
 import { selectTabCwd } from '@renderer/utils/sessionCwd';
 import { RotateCw, SquareTerminal, X } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 
 import { PluginPane } from '../chat/PluginPane';
+import { FileViewerSection } from '../fileViewer/FileViewerSection';
 import { TerminalView } from '../terminal/TerminalView';
 
 import { RightPanelSection } from './RightPanelSection';
@@ -47,6 +49,8 @@ export const RightPanel = (): React.JSX.Element | null => {
     toggleSection,
     activeCwd,
     activeSessionId,
+    activeTabId,
+    openFile,
     isLocal,
     pluginPanes,
   } = useStore(
@@ -60,6 +64,8 @@ export const RightPanel = (): React.JSX.Element | null => {
         toggleSection: s.toggleRightPanelSection,
         activeCwd: isSession ? selectTabCwd(s, tab.id) : null,
         activeSessionId: sessionId,
+        activeTabId: isSession ? tab.id : null,
+        openFile: isSession ? s.openFilesByTab[tab.id] : undefined,
         isLocal: s.activeContextId === 'local',
         pluginPanes: (sessionId && s.agentSessions[sessionId]?.pluginPanes) || NO_PANES,
       };
@@ -141,6 +147,17 @@ export const RightPanel = (): React.JSX.Element | null => {
         borderColor: 'var(--color-border)',
       }}
     >
+      {openFile && activeTabId && (
+        <FileViewerSection
+          key={activeTabId}
+          tabId={activeTabId}
+          file={openFile}
+          projectRoot={activeCwd}
+          collapsed={!!collapsedSections[FILE_SECTION_KEY]}
+          onToggle={() => toggleSection(FILE_SECTION_KEY)}
+        />
+      )}
+
       {showPluginPanes &&
         activeSessionId &&
         pluginPanes.map((pane) => {
