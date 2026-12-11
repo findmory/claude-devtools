@@ -917,6 +917,15 @@ const FILE_CHANGED = 'file:changed';
 /** Watchers for files open in the viewer pane */
 const fileViewWatchers = new FileViewWatchRegistry();
 
+/** Per watch id: removes its 'destroyed' listener from the window, so unwatch leaves nothing behind */
+const fileWatchCleanups = new Map<string, () => void>();
+
+function stopFileWatch(id: string): void {
+  fileWatchCleanups.get(id)?.();
+  fileWatchCleanups.delete(id);
+  fileViewWatchers.unwatch(id);
+}
+
 function toProjectRoot(projectRoot: unknown): string | null {
   return typeof projectRoot === 'string' && projectRoot ? projectRoot : null;
 }
@@ -938,6 +947,8 @@ In `removeUtilityHandlers`, before the `logger.info` line:
   ipcMain.removeHandler(FILE_READ_TEXT);
   ipcMain.removeHandler(FILE_WATCH);
   ipcMain.removeHandler(FILE_UNWATCH);
+  for (const cleanup of fileWatchCleanups.values()) cleanup();
+  fileWatchCleanups.clear();
   fileViewWatchers.unwatchAll();
 ```
 
@@ -1007,7 +1018,11 @@ function handleFileWatch(
     const id = fileViewWatchers.watch(safePath, () => {
       if (!sender.isDestroyed()) sender.send(FILE_CHANGED, { id, path: safePath });
     });
-    if (id) sender.once('destroyed', () => fileViewWatchers.unwatch(id));
+    if (id) {
+      const onDestroyed = (): void => stopFileWatch(id);
+      sender.once('destroyed', onDestroyed);
+      fileWatchCleanups.set(id, () => sender.removeListener('destroyed', onDestroyed));
+    }
     return id;
   } catch (error) {
     logger.error(`Error in file:watch for ${String(filePath)}:`, error);
@@ -1018,7 +1033,7 @@ function handleFileWatch(
 /** Handler for 'file:unwatch'. */
 function handleFileUnwatch(_event: IpcMainInvokeEvent, id: unknown): void {
   try {
-    if (typeof id === 'string') fileViewWatchers.unwatch(id);
+    if (typeof id === 'string') stopFileWatch(id);
   } catch (error) {
     logger.error('Error in file:unwatch:', error);
   }
@@ -1969,11 +1984,10 @@ export function useFileViewability(
       setResult(undefined);
       return;
     }
+    // Always reset, so a link whose path changed never keeps the old answer
     const cached = checker.peek(path, projectRoot);
-    if (cached) {
-      setResult(cached);
-      return;
-    }
+    setResult(cached);
+    if (cached) return;
     let cancelled = false;
     void checker.check(path, projectRoot).then((answer) => {
       if (!cancelled) setResult(answer);
@@ -2609,6 +2623,16 @@ function languageForPath(filePath: string): string {
   return match ? match[1].toLowerCase() : 'text';
 }
 
+/** Centered muted message for loading and error states */
+const Message = ({ children }: Readonly<{ children: React.ReactNode }>): React.JSX.Element => (
+  <div
+    className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-xs"
+    style={{ color: 'var(--color-text-muted)' }}
+  >
+    {children}
+  </div>
+);
+
 export const FileViewerSection = ({
   tabId,
   file,
@@ -2679,7 +2703,7 @@ export const FileViewerSection = ({
           <p className="break-all">{file.path}</p>
         </Message>
       ) : content.reason === 'denied' ? (
-        <Message>This file can't be shown.</Message>
+        <Message>{"This file can't be shown."}</Message>
       ) : (
         <Message>
           <p>{content.reason === 'too-large' ? 'This file is too large to show here.' : 'This file is not text.'}</p>
@@ -2725,15 +2749,6 @@ export const FileViewerSection = ({
     </RightPanelSection>
   );
 };
-
-const Message = ({ children }: Readonly<{ children: React.ReactNode }>): React.JSX.Element => (
-  <div
-    className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-xs"
-    style={{ color: 'var(--color-text-muted)' }}
-  >
-    {children}
-  </div>
-);
 ```
 
 - [ ] **Step 4: Render it in RightPanel**
