@@ -13,7 +13,12 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { api, isElectronMode } from '@renderer/api';
 import { useStore } from '@renderer/store';
-import { FILE_SECTION_KEY, pluginSectionKey, TERMINAL_SECTION_KEY } from '@renderer/store/slices/uiSlice';
+import {
+  CONTEXT_SECTION_KEY,
+  FILE_SECTION_KEY,
+  pluginSectionKey,
+  TERMINAL_SECTION_KEY,
+} from '@renderer/store/slices/uiSlice';
 import { selectTabCwd } from '@renderer/utils/sessionCwd';
 import { RotateCw, SquareTerminal, X } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
@@ -22,6 +27,7 @@ import { PluginPane } from '../chat/PluginPane';
 import { FileViewerSection } from '../fileViewer/FileViewerSection';
 import { TerminalView } from '../terminal/TerminalView';
 
+import { ContextSection } from './ContextSection';
 import { RightPanelSection } from './RightPanelSection';
 
 import type { PluginPane as PluginPaneInfo } from '@shared/types/api';
@@ -155,6 +161,15 @@ export const RightPanel = (): React.JSX.Element | null => {
           projectRoot={activeCwd}
           collapsed={!!collapsedSections[FILE_SECTION_KEY]}
           onToggle={() => toggleSection(FILE_SECTION_KEY)}
+        />
+      )}
+
+      {activeTabId && (
+        <ContextSection
+          key={activeTabId}
+          tabId={activeTabId}
+          collapsed={!!collapsedSections[CONTEXT_SECTION_KEY]}
+          onToggle={() => toggleSection(CONTEXT_SECTION_KEY)}
         />
       )}
 

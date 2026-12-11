@@ -178,7 +178,6 @@ export const SessionTabContent = ({
         </div>
         {canPrompt && tab.sessionId && cwd && (
           <PromptComposer
-            tabId={tab.id}
             sessionId={tab.sessionId}
             cwd={cwd}
             history={history}
