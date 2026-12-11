@@ -6,6 +6,9 @@
  * - read-claude-md-files: Reads all global CLAUDE.md files for a project
  * - read-directory-claude-md: Reads a specific directory's CLAUDE.md file
  * - read-mentioned-file: Validates mentioned files for context injection
+ * - file:check-viewable: Which mentioned paths the file viewer can show
+ * - file:read-text: Reads a viewable file as text
+ * - file:watch / file:unwatch: Watch the file open in the viewer (events on file:changed)
  */
 
 import { createLogger } from '@shared/utils/logger';
@@ -13,12 +16,38 @@ import { app, type IpcMain, type IpcMainInvokeEvent, shell } from 'electron';
 import * as fs from 'fs';
 
 import { type ClaudeMdFileInfo, readAgentConfigs, readAllClaudeMdFiles, readDirectoryClaudeMd } from '../services';
-
-import type { AgentConfig } from '@shared/types/api';
-
-const logger = createLogger('IPC:utility');
+import { checkViewableMany, readTextFile, resolveViewerPath } from '../utils/fileViewer';
+import { FileViewWatchRegistry } from '../utils/fileViewWatcher';
 import { validateFilePath, validateOpenPath } from '../utils/pathValidation';
 import { countTokens } from '../utils/tokenizer';
+
+import type { AgentConfig, FileViewability, ReadTextFileResult } from '@shared/types/api';
+
+const logger = createLogger('IPC:utility');
+
+// Channel constants (mirrored from preload/constants/ipcChannels.ts to respect
+// module boundaries; main process cannot import from preload).
+const FILE_CHECK_VIEWABLE = 'file:check-viewable';
+const FILE_READ_TEXT = 'file:read-text';
+const FILE_WATCH = 'file:watch';
+const FILE_UNWATCH = 'file:unwatch';
+const FILE_CHANGED = 'file:changed';
+
+/** Watchers for files open in the viewer pane */
+const fileViewWatchers = new FileViewWatchRegistry();
+
+/** Per watch id: removes its 'destroyed' listener from the window, so unwatch leaves nothing behind */
+const fileWatchCleanups = new Map<string, () => void>();
+
+function stopFileWatch(id: string): void {
+  fileWatchCleanups.get(id)?.();
+  fileWatchCleanups.delete(id);
+  fileViewWatchers.unwatch(id);
+}
+
+function toProjectRoot(projectRoot: unknown): string | null {
+  return typeof projectRoot === 'string' && projectRoot ? projectRoot : null;
+}
 
 /**
  * Registers all utility-related IPC handlers.
@@ -31,6 +60,10 @@ export function registerUtilityHandlers(ipcMain: IpcMain): void {
   ipcMain.handle('read-directory-claude-md', handleReadDirectoryClaudeMd);
   ipcMain.handle('read-mentioned-file', handleReadMentionedFile);
   ipcMain.handle('read-agent-configs', handleReadAgentConfigs);
+  ipcMain.handle(FILE_CHECK_VIEWABLE, handleFileCheckViewable);
+  ipcMain.handle(FILE_READ_TEXT, handleFileReadText);
+  ipcMain.handle(FILE_WATCH, handleFileWatch);
+  ipcMain.handle(FILE_UNWATCH, handleFileUnwatch);
 
   logger.info('Utility handlers registered');
 }
@@ -46,6 +79,13 @@ export function removeUtilityHandlers(ipcMain: IpcMain): void {
   ipcMain.removeHandler('read-directory-claude-md');
   ipcMain.removeHandler('read-mentioned-file');
   ipcMain.removeHandler('read-agent-configs');
+  ipcMain.removeHandler(FILE_CHECK_VIEWABLE);
+  ipcMain.removeHandler(FILE_READ_TEXT);
+  ipcMain.removeHandler(FILE_WATCH);
+  ipcMain.removeHandler(FILE_UNWATCH);
+  for (const cleanup of fileWatchCleanups.values()) cleanup();
+  fileWatchCleanups.clear();
+  fileViewWatchers.unwatchAll();
 
   logger.info('Utility handlers removed');
 }
@@ -250,5 +290,93 @@ async function handleReadAgentConfigs(
   } catch (error) {
     logger.error('Error in read-agent-configs:', error);
     return {};
+  }
+}
+
+// =============================================================================
+// File viewer handlers
+// =============================================================================
+
+/**
+ * Handler for 'file:check-viewable'.
+ * Answers which paths the file viewer can show. Refused paths are never linked.
+ */
+async function handleFileCheckViewable(
+  _event: IpcMainInvokeEvent,
+  paths: unknown,
+  projectRoot: unknown
+): Promise<Record<string, FileViewability>> {
+  try {
+    if (!Array.isArray(paths)) return {};
+    const strings = paths.filter((p): p is string => typeof p === 'string');
+    return await checkViewableMany(strings, toProjectRoot(projectRoot));
+  } catch (error) {
+    logger.error('Error in file:check-viewable:', error);
+    return {};
+  }
+}
+
+/**
+ * Handler for 'file:read-text'.
+ * Reads a viewable file. Validation is repeated: the file may have changed since the check.
+ */
+async function handleFileReadText(
+  _event: IpcMainInvokeEvent,
+  filePath: unknown,
+  projectRoot: unknown
+): Promise<ReadTextFileResult> {
+  try {
+    if (typeof filePath !== 'string') return { ok: false, reason: 'denied' };
+    return await readTextFile(filePath, toProjectRoot(projectRoot));
+  } catch (error) {
+    logger.error(`Error in file:read-text for ${String(filePath)}:`, error);
+    return { ok: false, reason: 'missing' };
+  }
+}
+
+/**
+ * Handler for 'file:watch'.
+ * Watches one open file and sends file:changed to the window that asked.
+ */
+function handleFileWatch(
+  event: IpcMainInvokeEvent,
+  filePath: unknown,
+  projectRoot: unknown
+): string | null {
+  try {
+    if (typeof filePath !== 'string') return null;
+    const root = toProjectRoot(projectRoot);
+    const absolute = resolveViewerPath(filePath, root);
+    if (!absolute) return null;
+    const validation = validateFilePath(absolute, root);
+    if (!validation.valid || !validation.normalizedPath) return null;
+
+    const safePath = validation.normalizedPath;
+    const sender = event.sender;
+    const id = fileViewWatchers.watch(safePath, () => {
+      try {
+        if (!sender.isDestroyed()) sender.send(FILE_CHANGED, { id, path: safePath });
+      } catch (error) {
+        logger.error(`Error sending file:changed for ${safePath}:`, error);
+      }
+    });
+    if (id) {
+      const onDestroyed = (): void => stopFileWatch(id);
+      sender.once('destroyed', onDestroyed);
+      fileWatchCleanups.set(id, () => sender.removeListener('destroyed', onDestroyed));
+    }
+    return id;
+  } catch (error) {
+    logger.error(`Error in file:watch for ${String(filePath)}:`, error);
+    return null;
+  }
+}
+
+/** Handler for 'file:unwatch'. */
+function handleFileUnwatch(_event: IpcMainInvokeEvent, id: unknown): void {
+  try {
+    if (typeof id === 'string') stopFileWatch(id);
+  } catch (error) {
+    logger.error('Error in file:unwatch:', error);
   }
 }
