@@ -35,6 +35,29 @@ describe('built-in themes', () => {
     expect(resolveTheme(getBuiltinTheme('default-light')!).isDarkBackground).toBe(false);
   });
 
+  it("Default Dark and Default Light keep xterm's ANSI palette", () => {
+    const xtermAnsi = {
+      '--ansi-black': '#2e3436',
+      '--ansi-red': '#cc0000',
+      '--ansi-green': '#4e9a06',
+      '--ansi-yellow': '#c4a000',
+      '--ansi-blue': '#3465a4',
+      '--ansi-magenta': '#75507b',
+      '--ansi-cyan': '#06989a',
+      '--ansi-white': '#d3d7cf',
+      '--ansi-bright-black': '#555753',
+      '--ansi-bright-red': '#ef2929',
+      '--ansi-bright-green': '#8ae234',
+      '--ansi-bright-yellow': '#fce94f',
+      '--ansi-bright-blue': '#729fcf',
+      '--ansi-bright-magenta': '#ad7fa8',
+      '--ansi-bright-cyan': '#34e2e2',
+      '--ansi-bright-white': '#eeeeec',
+    };
+    expect(pick(resolveThemeById('default-dark').vars, Object.keys(xtermAnsi))).toEqual(xtermAnsi);
+    expect(pick(resolveThemeById('default-light').vars, Object.keys(xtermAnsi))).toEqual(xtermAnsi);
+  });
+
   it('index.css :root still equals the Default Dark snapshot', () => {
     const css = fs.readFileSync(path.resolve(__dirname, '../../../src/renderer/index.css'), 'utf8');
     expect(parseCssVarBlocks(css)[':root']).toEqual(darkSnapshot);

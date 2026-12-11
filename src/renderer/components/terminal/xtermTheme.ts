@@ -2,25 +2,43 @@ import type { ITheme } from '@xterm/xterm';
 
 type Read = (name: string, fallback: string) => string;
 
-const ANSI: [keyof ITheme, string, string][] = [
-  ['black', '--ansi-black', '#000000'],
-  ['red', '--ansi-red', '#cd3131'],
-  ['green', '--ansi-green', '#0dbc79'],
-  ['yellow', '--ansi-yellow', '#e5e510'],
-  ['blue', '--ansi-blue', '#2472c8'],
-  ['magenta', '--ansi-magenta', '#bc3fbc'],
-  ['cyan', '--ansi-cyan', '#11a8cd'],
-  ['white', '--ansi-white', '#e5e5e5'],
-  ['brightBlack', '--ansi-bright-black', '#666666'],
-  ['brightRed', '--ansi-bright-red', '#f14c4c'],
-  ['brightGreen', '--ansi-bright-green', '#23d18b'],
-  ['brightYellow', '--ansi-bright-yellow', '#f5f543'],
-  ['brightBlue', '--ansi-bright-blue', '#3b8eea'],
-  ['brightMagenta', '--ansi-bright-magenta', '#d670d6'],
-  ['brightCyan', '--ansi-bright-cyan', '#29b8db'],
-  ['brightWhite', '--ansi-bright-white', '#e5e5e5'],
-];
+type AnsiKey =
+  | 'black'
+  | 'red'
+  | 'green'
+  | 'yellow'
+  | 'blue'
+  | 'magenta'
+  | 'cyan'
+  | 'white'
+  | 'brightBlack'
+  | 'brightRed'
+  | 'brightGreen'
+  | 'brightYellow'
+  | 'brightBlue'
+  | 'brightMagenta'
+  | 'brightCyan'
+  | 'brightWhite';
 
+// Fallbacks are xterm.js's built-in palette, the one the terminal used before themes
+const ANSI: [AnsiKey, string, string][] = [
+  ['black', '--ansi-black', '#2e3436'],
+  ['red', '--ansi-red', '#cc0000'],
+  ['green', '--ansi-green', '#4e9a06'],
+  ['yellow', '--ansi-yellow', '#c4a000'],
+  ['blue', '--ansi-blue', '#3465a4'],
+  ['magenta', '--ansi-magenta', '#75507b'],
+  ['cyan', '--ansi-cyan', '#06989a'],
+  ['white', '--ansi-white', '#d3d7cf'],
+  ['brightBlack', '--ansi-bright-black', '#555753'],
+  ['brightRed', '--ansi-bright-red', '#ef2929'],
+  ['brightGreen', '--ansi-bright-green', '#8ae234'],
+  ['brightYellow', '--ansi-bright-yellow', '#fce94f'],
+  ['brightBlue', '--ansi-bright-blue', '#729fcf'],
+  ['brightMagenta', '--ansi-bright-magenta', '#ad7fa8'],
+  ['brightCyan', '--ansi-bright-cyan', '#34e2e2'],
+  ['brightWhite', '--ansi-bright-white', '#eeeeec'],
+];
 export function buildXtermTheme(read: Read): ITheme {
   const background = read('--color-surface-sidebar', '#0f0f11');
   const foreground = read('--color-text', '#fafafa');
@@ -32,7 +50,7 @@ export function buildXtermTheme(read: Read): ITheme {
     selectionBackground: read('--color-border-emphasis', 'rgba(255, 255, 255, 0.2)'),
   };
   for (const [key, name, fallback] of ANSI) {
-    (theme as Record<string, string>)[key] = read(name, fallback);
+    theme[key] = read(name, fallback);
   }
   return theme;
 }
