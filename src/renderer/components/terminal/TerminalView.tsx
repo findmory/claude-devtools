@@ -2,7 +2,7 @@
  * TerminalView - one interactive shell rendered with xterm.js.
  *
  * Starts a shell in `cwd` on mount and kills it on unmount. Colors follow the
- * app theme by reading the CSS variables on the document root.
+ * app theme by reading the theme's CSS variables on its own container.
  */
 
 import '@xterm/xterm/css/xterm.css';
@@ -10,7 +10,9 @@ import '@xterm/xterm/css/xterm.css';
 import { useEffect, useRef } from 'react';
 
 import { FitAddon } from '@xterm/addon-fit';
-import { type ITheme, Terminal } from '@xterm/xterm';
+import { Terminal } from '@xterm/xterm';
+
+import { readXtermTheme } from './xtermTheme';
 
 import type { TerminalAPI } from '@shared/types';
 
@@ -21,21 +23,6 @@ interface TerminalViewProps {
   isVisible: boolean;
   onExit: (exitCode: number) => void;
   onError: (message: string) => void;
-}
-
-function readTheme(): ITheme {
-  const style = getComputedStyle(document.documentElement);
-  const read = (name: string, fallback: string): string =>
-    style.getPropertyValue(name).trim() || fallback;
-  const background = read('--color-surface-sidebar', '#0f0f11');
-  const foreground = read('--color-text', '#fafafa');
-  return {
-    background,
-    foreground,
-    cursor: foreground,
-    cursorAccent: background,
-    selectionBackground: read('--color-border-emphasis', 'rgba(255, 255, 255, 0.2)'),
-  };
 }
 
 export const TerminalView = ({
@@ -67,7 +54,7 @@ export const TerminalView = ({
       cursorBlink: true,
       scrollback: 5000,
       allowProposedApi: false,
-      theme: readTheme(),
+      theme: readXtermTheme(container),
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
@@ -115,7 +102,7 @@ export const TerminalView = ({
 
     // Follow theme switches (useApplyTheme bumps data-theme-rev on <html>)
     const themeObserver = new MutationObserver(() => {
-      term.options.theme = readTheme();
+      term.options.theme = readXtermTheme(container);
     });
     themeObserver.observe(document.documentElement, {
       attributes: true,
