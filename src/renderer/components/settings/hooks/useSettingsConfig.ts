@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { api } from '@renderer/api';
 import { useStore } from '@renderer/store';
-import { DEFAULT_THEME_ID } from '@shared/theme/builtins';
+import { DEFAULT_THEME_ID, resolveThemeById } from '@shared/theme/builtins';
 import { useShallow } from 'zustand/react/shallow';
 
 import type { AppConfig } from '@renderer/types/data';
@@ -166,7 +166,9 @@ export function useSettingsConfig(): UseSettingsConfigReturn {
         useNativeTitleBar: displayConfig?.general?.useNativeTitleBar ?? false,
         defaultPermissionMode: displayConfig?.general?.defaultPermissionMode ?? 'settings',
       },
-      appearance: { themeId: displayConfig?.appearance?.themeId ?? DEFAULT_THEME_ID },
+      appearance: {
+        themeId: resolveThemeById(displayConfig?.appearance?.themeId ?? DEFAULT_THEME_ID).id,
+      },
       notifications: {
         enabled: displayConfig?.notifications?.enabled ?? true,
         soundEnabled: displayConfig?.notifications?.soundEnabled ?? true,
