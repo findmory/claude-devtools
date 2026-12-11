@@ -105,3 +105,7 @@ ChatHistory (one per tab per pane)
 
 - Changing what `SessionContextPanel` shows or how it calculates.
 - Persisting the section's collapsed state across app restarts.
+
+## Decisions
+
+- 12-11-2026: The Context section is desktop-only (Electron), like the Terminal and the prompt composer. In browser mode (`pnpm standalone`, Docker) the right panel does not render, so the Context view is not available there. The product is used as the bundled desktop app.
