@@ -113,13 +113,13 @@ export const TerminalView = ({
         if (!disposed) onErrorRef.current(error instanceof Error ? error.message : String(error));
       });
 
-    // Follow theme switches (useTheme toggles the `light` class on <html>)
+    // Follow theme switches (useApplyTheme bumps data-theme-rev on <html>)
     const themeObserver = new MutationObserver(() => {
       term.options.theme = readTheme();
     });
     themeObserver.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ['class'],
+      attributeFilter: ['data-theme-rev'],
     });
 
     const sizeObserver = new ResizeObserver(() => {

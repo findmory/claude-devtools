@@ -29,7 +29,7 @@ interface UseSettingsHandlersProps {
 interface SettingsHandlers {
   // General handlers
   handleGeneralToggle: (key: keyof AppConfig['general'], value: boolean) => void;
-  handleThemeChange: (value: 'dark' | 'light' | 'system') => void;
+  handleThemeChange: (themeId: string) => void;
   handleDefaultPermissionModeChange: (
     value: 'settings' | 'default' | 'acceptEdits' | 'plan' | 'auto'
   ) => void;
@@ -79,8 +79,8 @@ export function useSettingsHandlers({
   );
 
   const handleThemeChange = useCallback(
-    (value: 'dark' | 'light' | 'system') => {
-      void updateConfig('general', { theme: value });
+    (themeId: string) => {
+      void updateConfig('appearance', { themeId });
     },
     [updateConfig]
   );

@@ -9,6 +9,7 @@ import { confirm } from '@renderer/components/common/ConfirmDialog';
 import { useStore } from '@renderer/store';
 import { getFullResetState } from '@renderer/store/utils/stateResetHelpers';
 import { MODE_LABELS } from '@renderer/utils/agentModes';
+import { BUILTIN_THEMES } from '@shared/theme/builtins';
 import { Check, Copy, FolderOpen, Laptop, Loader2, RotateCcw } from 'lucide-react';
 
 import {
@@ -37,11 +38,7 @@ const PERMISSION_MODE_OPTIONS: readonly {
 ];
 
 // Theme options
-const THEME_OPTIONS = [
-  { value: 'dark', label: 'Dark' },
-  { value: 'light', label: 'Light' },
-  { value: 'system', label: 'System' },
-] as const;
+const THEME_OPTIONS = BUILTIN_THEMES.map((t) => ({ value: t.id, label: t.name }));
 
 interface GeneralSectionProps {
   readonly safeConfig: SafeConfig;
@@ -49,7 +46,7 @@ interface GeneralSectionProps {
   readonly onGeneralToggle: (key: keyof AppConfig['general'], value: boolean) => void;
   readonly onDisplayToggle: (key: keyof AppConfig['display'], value: boolean) => void;
   readonly onExpandToolsChange: (tools: string[]) => void;
-  readonly onThemeChange: (value: 'dark' | 'light' | 'system') => void;
+  readonly onThemeChange: (themeId: string) => void;
   readonly onDefaultPermissionModeChange: (
     value: SafeConfig['general']['defaultPermissionMode']
   ) => void;
@@ -325,7 +322,7 @@ export const GeneralSection = ({
       <SettingsSectionHeader title="Appearance" />
       <SettingRow label="Theme" description="Choose your preferred color theme">
         <SettingsSelect
-          value={safeConfig.general.theme}
+          value={safeConfig.appearance.themeId}
           options={THEME_OPTIONS}
           onChange={onThemeChange}
           disabled={saving}

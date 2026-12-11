@@ -4,14 +4,14 @@ import { ConfirmDialog } from './components/common/ConfirmDialog';
 import { ContextSwitchOverlay } from './components/common/ContextSwitchOverlay';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { TabbedLayout } from './components/layout/TabbedLayout';
-import { useTheme } from './hooks/useTheme';
+import { useApplyTheme } from './hooks/useTheme';
 import { initializeAgentListeners } from './store/agentListeners';
 import { api } from './api';
 import { initializeNotificationListeners, useStore } from './store';
 
 export const App = (): React.JSX.Element => {
   // Initialize theme on app load
-  useTheme();
+  useApplyTheme();
 
   // Dismiss splash screen once React is ready
   useEffect(() => {
