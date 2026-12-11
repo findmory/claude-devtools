@@ -1,0 +1,214 @@
+# Themes
+
+Date: 12-11-2026
+Branch: `feat/themes` (from `main`)
+
+## Problem
+
+The app has two hard-coded looks, dark and light, plus a "system" mode that follows the OS. About 146 CSS variables are defined twice in `src/renderer/index.css` (`:root` and `:root.light`). Nothing about color or type can be changed by the user. There is one font stack for the whole app and no code font setting. Some components inside the main regions still use hard-coded Tailwind palette classes, so they would ignore any theme anyway.
+
+## Goal
+
+- Replace dark/light/system with **themes**. A theme is just a theme. Some happen to be dark, some light.
+- A theme is defined by a small **palette** (Dracula-style), with optional **roles** and **region overrides** on top.
+- Separate global **typography** settings: UI font, code font, and per-region font and size.
+- Users can create, duplicate, edit, import and export themes. Changes apply live.
+
+## Non-goals (v1)
+
+- Importers for base16/base24, VS Code, iTerm or Windows Terminal formats. Sample themes are converted by hand into the native format and shipped as built-ins.
+- Background images, gradients, density/padding, border radius, line height.
+- Time-of-day or OS-driven theme switching.
+- Migration of the old `general.theme` setting. There are no existing users. The field is removed.
+
+## Concepts
+
+### Theme file
+
+Native JSON, versioned. Only `name` and `palette` are required.
+
+```json
+{
+  "$schema": "claude-devtools-theme/v1",
+  "version": 1,
+  "id": "dracula-classic",
+  "name": "Dracula Classic",
+  "palette": {
+    "background": "#282A36",
+    "foreground": "#F8F8F2",
+    "selection": "#44475A",
+    "currentLine": "#6272A4",
+    "comment": "#6272A4",
+    "red": "#FF5555",
+    "orange": "#FFB86C",
+    "yellow": "#F1FA8C",
+    "green": "#50FA7B",
+    "cyan": "#8BE9FD",
+    "purple": "#BD93F9",
+    "pink": "#FF79C6"
+  },
+  "roles": {
+    "syntax.keyword": "pink",
+    "surface.raised": "#2F3241"
+  },
+  "regions": {
+    "you": { "background": "selection", "border": "purple" },
+    "claude.code": { "background": "#21222C" }
+  }
+}
+```
+
+A color value is either a palette slot name (`"pink"`) or a literal hex: `#rgb`, `#rrggbb` or `#rrggbbaa`.
+
+### Layer 1: Palette
+
+Fixed slots, so role defaults know which color is which:
+
+| Slot | Required | Fallback if missing |
+|---|---|---|
+| `background` | yes | |
+| `foreground` | yes | |
+| `selection` | no | `background` mixed 15% toward `foreground` |
+| `currentLine` | no | `selection` |
+| `comment` | no | `foreground` at 55% toward `background` |
+| `red` | no | built-in red |
+| `orange` | no | `yellow`, then built-in |
+| `yellow` | no | built-in yellow |
+| `green` | no | built-in green |
+| `cyan` | no | `blue`, then built-in |
+| `blue` | no | `cyan`, then built-in |
+| `purple` | no | `pink`, then built-in |
+| `pink` | no | `purple`, then built-in |
+
+A palette alone is a complete, usable theme.
+
+### Layer 2: Roles
+
+Semantic slots, each defaulting to a palette color or a value derived from it. Any role can be set explicitly in `roles`. Groups:
+
+- **Surfaces:** `surface.base`, `surface.raised`, `surface.overlay`, `surface.sidebar`. Derived from `background`, nudged toward `foreground` (raised about 6%, sidebar about -3%).
+- **Text:** `text.primary` (= `foreground`), `text.secondary`, `text.muted` (mixes toward `background`).
+- **Borders:** `border.subtle`, `border.default`, `border.emphasis` (`foreground` at 5%, 8% and 14% alpha).
+- **Accent and status:** `accent` (= `purple`), `link` (= `cyan`), `error` (= `red`), `warning` (= `orange`), `success` (= `green`), `info` (= `blue`).
+- **Syntax:** `syntax.keyword` (pink), `syntax.string` (yellow), `syntax.number` (orange), `syntax.function` (green), `syntax.type` (cyan), `syntax.comment` (comment), `syntax.variable` (foreground), `syntax.operator` (pink), `syntax.punctuation` (foreground).
+- **Diff:** `diff.added` (green), `diff.removed` (red), with backgrounds at low alpha.
+- **Terminal (ANSI 16):** `ansi.black` … `ansi.brightWhite`. Defaults: black = `background` darkened, red/green/yellow/blue/magenta(purple)/cyan from the palette, white = `foreground`, bright variants lightened about 12%.
+- **Selection and highlight:** `selection`, `search.highlight` (yellow at low alpha), `search.highlightActive`.
+
+The derivation lives in one pure module, `src/shared/theme/derive.ts`, and is unit-tested.
+
+### Layer 3: Region overrides
+
+Six regions, plus four sub-areas under Claude responses. Each can set `background`, `text`, `textMuted`, `border` and `accent`. Anything unset inherits from roles (sub-areas inherit from their parent region first).
+
+| Key | Region | Main components |
+|---|---|---|
+| `chrome` | App chrome: tab bar, headers, main background | `layout/TabBar`, `SortableTab`, pane headers, app shell |
+| `composer` | Prompt composer | `chat/PromptComposer`, `ComposerMenu`, `ModeSwitcher`, `PromptQueue` |
+| `you` | Your messages in the timeline | `chat/UserChatGroup` |
+| `claude` | Claude responses | `AIChatGroup`, `items/*`, `LastOutputDisplay` |
+| `claude.prose` | Prose and markdown | `TextItem`, `markdownComponents` |
+| `claude.code` | Code blocks and inline code | code block and viewer components |
+| `claude.thinking` | Thinking blocks | `ThinkingItem` |
+| `claude.tools` | Tool call cards and subagent cards | `LinkedToolItem`, `SubagentItem`, `ExecutionTrace`, `BaseItem` |
+| `sessions` | Left session pane | `layout/Sidebar`, `SidebarHeader`, `sidebar/*` |
+| `right` | Right pane | `layout/RightPanel`, `RightPanelSection`, file viewer, terminal, plugin panes, context panel |
+
+### Typography (global, not part of a theme)
+
+Stored in config, survives theme switches.
+
+- `uiFont`: free text CSS font-family. The editor suggests common system fonts.
+- `codeFont`: free text, with monospace suggestions.
+- Per region and sub-area: `font` (overrides UI font, or code font for `claude.code`) and `scale` (80% to 150%, default 100%).
+- Cmd +/- zoom is unchanged and scales everything on top.
+
+## How it renders
+
+```text
+ThemeFile ──► resolveTheme()  (shared/theme/derive.ts, pure)
+                palette + fallbacks
+                → roles (derived, then explicit overrides)
+                → regions (inherit roles, then overrides)
+              ──► ResolvedTheme { vars: Record<cssVar, string>, isDarkBackground }
+
+Typography ──► resolveTypography() ──► vars
+
+applyTheme(vars) → one <style id="theme-vars"> with :root { ... } and
+                   [data-region="you"] { ... } blocks
+```
+
+- `index.css` keeps a `:root` block of defaults equal to Default Dark, so the app looks right before any JS runs. The `:root.light` block is deleted. Default Light becomes a theme file.
+- **Region scoping:** each region's root element gets `data-region="<key>"`. Region overrides are emitted as CSS that redefines the same variables inside that subtree, for example `[data-region="you"] { --chat-user-bg: …; --color-text: … }`. Components keep using the same variables and need no theme-aware code.
+- **Mapping:** a single table in `src/shared/theme/cssVarMap.ts` maps every existing CSS variable to the role (or region property) that feeds it. All 146 existing variables are covered. Anything not mapped keeps its static default and is listed by a test, so gaps are visible.
+- **Fonts:** new variables `--font-ui` and `--font-code`. `body` uses `--font-ui`. Tailwind `fontFamily.sans` and `fontFamily.mono` point to the variables, so the existing 64 `font-mono` uses pick up the code font. Region scale becomes `font-size: calc(1em * var(--region-scale))` on the region root.
+- **Light/dark hint:** `isDarkBackground` comes from the relative luminance of `surface.base`. It is used by Mermaid (`dark`/`default` theme), the terminal, and the launch splash. `useTheme` keeps `isDark` for those callers and stops exposing a mode setting.
+- **First paint:** the resolved CSS text is cached in localStorage (`claude-devtools-theme-css`). The inline script in `index.html` injects it before React loads, replacing today's `'light'` class check. The splash colors come from the same cache.
+
+## Storage
+
+- **Custom themes:** one file per theme in `~/.claude/claude-devtools-themes/<id>.json`, next to the existing config file. The main process watches the folder (same debounced watcher pattern as sessions) and pushes changes to the renderer. Files can be dropped in or edited by hand.
+- **Built-in themes:** bundled in `src/shared/theme/builtins/*.json`: Default Dark, Default Light, plus the user's sample themes. They are read-only and their ids are reserved. Default Dark and Default Light set explicit `roles` wherever derivation differs from today's hand-picked values, so they reproduce the current look exactly.
+- **Config:** a new `appearance` section in `AppConfig`:
+
+  ```ts
+  interface AppearanceConfig {
+    themeId: string;                // default 'default-dark'
+    typography: {
+      uiFont: string | null;        // null = built-in stack
+      codeFont: string | null;
+      regions: Partial<Record<RegionKey, { font?: string; scale?: number }>>;
+    };
+  }
+  ```
+
+  `general.theme` is removed from `ConfigManager`, `shared/types`, `configValidation` and the settings UI. `appearance` gets its own validator in `configValidation.ts` and a deep merge in `mergeWithDefaults`.
+- **Theme validation:** `src/shared/theme/schema.ts` parses a theme file tolerantly. Bad values produce field-level errors (`palette.red: "#GG0000" is not a color`). Unknown keys produce warnings and are ignored. Missing `background` or `foreground` is an error. The same parser is used for files on disk, imports and pasted JSON.
+
+## IPC
+
+New `themes` domain on `window.electronAPI`:
+
+- `themes.list()` → built-ins and custom themes with `{ id, name, builtIn, swatches, errors? }`
+- `themes.get(id)` → the theme file
+- `themes.save(theme)` → writes a custom theme (rejects built-in ids)
+- `themes.delete(id)`, `themes.rename(id, name)`
+- `themes.duplicate(id, newName)` → new custom theme
+- `themes.importFromText(json)` / `themes.importFromFile()` (file dialog) → `{ theme, warnings }` or errors
+- `themes.exportToFile(id)` (save dialog)
+- `themes.onChange(cb)` → folder watcher events
+
+The active theme id and typography go through the existing `config.update('appearance', …)`.
+
+## Appearance settings tab
+
+A new **Appearance** tab in `SettingsTabs`. The Theme select leaves General. Top to bottom:
+
+1. **Theme picker.** A list of themes with a swatch strip each. The active one is marked. Actions: Duplicate, Rename, Delete, Import (file picker, drag-and-drop onto the tab, or paste JSON), Export. Clicking a theme activates it.
+2. **Palette.** A grid of the 13 slots. Each slot has a native color picker plus a hex field that accepts 8-digit hex. Empty slots show their fallback, dimmed.
+3. **Regions.** A list of the six regions. Expanding one shows Background, Text, Muted text, Border and Accent. Claude responses has its four sub-areas nested. Each value can be a palette slot (dropdown of swatches) or a custom hex. Each property and each region has a reset.
+4. **Advanced roles** (collapsed). Surfaces, text, borders, status, syntax, diff, ANSI, and highlight, using the same input.
+5. **Typography.** UI font, Code font, then per-region font and scale.
+
+- Built-in themes show everything read-only, with a banner: "Built-in theme. Duplicate to edit."
+- Edits apply live to the real app.
+- Edits to a custom theme autosave to its file after a 500 ms pause. **Revert** restores the file as it was when Settings opened.
+
+## Hard-coded color cleanup
+
+Inside the six regions, hard-coded Tailwind palette classes and hex values are replaced with theme variables (about 80 spots). The worst files are `sidebar/DateGroupedSessions.tsx`, `chat/PluginUiRenderer.tsx` and `chat/SessionContextPanel/*`. New variables are added to `cssVarMap.ts` where no existing one fits. Files outside the regions are left alone.
+
+## Testing
+
+- `derive.ts`: fallback chains, derived shades, roles and regions inheritance, `isDarkBackground`.
+- `schema.ts`: valid files, missing required slots, bad colors, unknown keys, slot-name references.
+- `cssVarMap.ts`: every variable in `index.css` `:root` is mapped (fails on unmapped additions).
+- Built-ins: every bundled theme parses with zero errors and zero warnings.
+- Default Dark resolved through the pipeline reproduces today's `:root` values (snapshot), so switching to themes changes nothing visually.
+- `configValidation`: `appearance` accepted and bad values rejected. `general.theme` is now rejected.
+- Theme store (main): save, list, delete, rename, duplicate, reject built-in ids, watcher events.
+
+## Open items
+
+- The user's sample themes (format: anything; converted by hand into built-ins).
+- Exact derivation percentages get tuned by eye against Default Dark and Default Light during implementation. The snapshot test pins the result.
