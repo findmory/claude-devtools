@@ -339,22 +339,20 @@ export const TabBar = ({ paneId }: TabBarProps): React.JSX.Element => {
           ))}
         </SortableContext>
 
-        {/* Refresh button - show only for session tabs */}
-        {activeTab?.type === 'session' && (
-          <button
-            className="flex size-8 shrink-0 items-center justify-center rounded-md transition-colors"
-            style={{
-              color: refreshHover ? 'var(--color-text)' : 'var(--color-text-muted)',
-              backgroundColor: refreshHover ? 'var(--color-surface-raised)' : 'transparent',
-            }}
-            onMouseEnter={() => setRefreshHover(true)}
-            onMouseLeave={() => setRefreshHover(false)}
-            onClick={handleRefresh}
-            title={`Refresh Session (${formatShortcut('R')})`}
-          >
-            <RefreshCw className="size-4" />
-          </button>
-        )}
+        {/* New tab button */}
+        <button
+          onClick={openDashboard}
+          onMouseEnter={() => setNewTabHover(true)}
+          onMouseLeave={() => setNewTabHover(false)}
+          className="shrink-0 rounded-md p-2 transition-colors"
+          style={{
+            color: newTabHover ? 'var(--color-text)' : 'var(--color-text-muted)',
+            backgroundColor: newTabHover ? 'var(--color-surface-raised)' : 'transparent',
+          }}
+          title="New tab (Dashboard)"
+        >
+          <Plus className="size-4" />
+        </button>
       </div>
 
       {/* Drag spacer — fills empty space between tab list and action buttons.
@@ -374,20 +372,22 @@ export const TabBar = ({ paneId }: TabBarProps): React.JSX.Element => {
         className="ml-2 flex shrink-0 items-center gap-1"
         style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
       >
-        {/* New tab button */}
-        <button
-          onClick={openDashboard}
-          onMouseEnter={() => setNewTabHover(true)}
-          onMouseLeave={() => setNewTabHover(false)}
-          className="rounded-md p-2 transition-colors"
-          style={{
-            color: newTabHover ? 'var(--color-text)' : 'var(--color-text-muted)',
-            backgroundColor: newTabHover ? 'var(--color-surface-raised)' : 'transparent',
-          }}
-          title="New tab (Dashboard)"
-        >
-          <Plus className="size-4" />
-        </button>
+        {/* Refresh button - show only for session tabs */}
+        {activeTab?.type === 'session' && (
+          <button
+            className="flex size-8 shrink-0 items-center justify-center rounded-md transition-colors"
+            style={{
+              color: refreshHover ? 'var(--color-text)' : 'var(--color-text-muted)',
+              backgroundColor: refreshHover ? 'var(--color-surface-raised)' : 'transparent',
+            }}
+            onMouseEnter={() => setRefreshHover(true)}
+            onMouseLeave={() => setRefreshHover(false)}
+            onClick={handleRefresh}
+            title={`Refresh Session (${formatShortcut('R')})`}
+          >
+            <RefreshCw className="size-4" />
+          </button>
+        )}
 
         {/* Notifications bell icon */}
         <button
