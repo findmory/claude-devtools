@@ -26,9 +26,15 @@ export function resolveTheme(theme: ThemeFile): ResolvedTheme {
   };
 }
 
+/** Code-unit order, identical to the default sort and stable across locales. */
+function compareCodeUnits(x: string, y: string): number {
+  if (x < y) return -1;
+  return x > y ? 1 : 0;
+}
+
 export function buildThemeCss(resolved: ResolvedTheme): string {
   const lines = Object.keys(resolved.vars)
-    .sort((x, y) => x.localeCompare(y))
+    .sort(compareCodeUnits)
     .map((name) => `  ${name}: ${resolved.vars[name]};`);
   return `:root:root {\n${lines.join('\n')}\n}\n`;
 }
