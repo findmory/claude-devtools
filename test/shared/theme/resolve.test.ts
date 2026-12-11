@@ -2,8 +2,10 @@
 import { describe, expect, it } from 'vitest';
 
 import darkSnapshot from '../../fixtures/theme/default-dark.vars.json';
+import defaultDark from '../../../src/shared/theme/builtins/default-dark.json';
+import defaultLight from '../../../src/shared/theme/builtins/default-light.json';
 import { CSS_VARS } from '../../../src/shared/theme/cssVarMap';
-import { buildThemeCss, resolveTheme } from '../../../src/shared/theme/resolve';
+import { buildThemeCss, isSafePin, resolveTheme } from '../../../src/shared/theme/resolve';
 import type { ThemeFile } from '../../../src/shared/theme/types';
 
 const dracula: ThemeFile = {
@@ -86,5 +88,51 @@ describe('buildThemeCss', () => {
     });
     expect(css).toBe(':root:root {\n  --a-b: 2;\n  --ab: 1;\n}\n');
     expect(['--ab', '--a-b'].sort(compareCodeUnits)).toEqual(['--a-b', '--ab']);
+  });
+});
+
+describe('pinned variable guard', () => {
+  const withPins = (roles: Record<string, string>): ThemeFile => ({ ...dracula, roles });
+
+  it('drops hostile values and keys with a warning', () => {
+    const resolved = resolveTheme(
+      withPins({
+        '--evil': 'red; } body { display:none } :root:root { --z: 1',
+        '--bad{}': '1px',
+        '--ok-shadow': '0 1px 2px 0 rgba(0, 0, 0, 0.05), 0 0 0 1px #fff',
+      })
+    );
+    expect(resolved.vars['--evil']).toBeUndefined();
+    expect(resolved.vars['--bad{}']).toBeUndefined();
+    expect(resolved.vars['--ok-shadow']).toBe('0 1px 2px 0 rgba(0, 0, 0, 0.05), 0 0 0 1px #fff');
+    expect(resolved.warnings).toHaveLength(2);
+    expect(resolved.warnings?.[0]).toContain('--evil');
+    const css = buildThemeCss(resolved);
+    expect(css.match(/[{}]/g)).toEqual(['{', '}']);
+  });
+
+  it('omits warnings when every pin is valid', () => {
+    expect(resolveTheme(withPins({ '--not-mapped': '1px' })).warnings).toBeUndefined();
+  });
+
+  it('rejects comments, at-rules, angle brackets, backslashes, empty and long values', () => {
+    for (const v of ['a/*b', '@import x', '<b>', 'a\\b', '   ', 'x'.repeat(201)]) {
+      expect(isSafePin('--x', v)).toBe(false);
+    }
+    expect(isSafePin('--' + 'a'.repeat(65), '1')).toBe(false);
+    expect(isSafePin('color', '1')).toBe(false);
+  });
+
+  it('accepts every pin in the built-in themes', () => {
+    for (const theme of [defaultDark, defaultLight] as ThemeFile[]) {
+      const pins = Object.entries(theme.roles ?? {}).filter(([k]) => k.startsWith('--'));
+      expect(pins.length).toBeGreaterThan(0);
+      for (const [k, v] of pins) expect(isSafePin(k, v), k).toBe(true);
+    }
+  });
+
+  it('computes isDarkBackground from the final surface', () => {
+    const resolved = resolveTheme(withPins({ '--color-surface': '#ffffff' }));
+    expect(resolved.isDarkBackground).toBe(false);
   });
 });

@@ -1,28 +1,54 @@
 // src/shared/theme/resolve.ts
-import { isDarkColor } from './color';
+import { isDarkColor, parseColor } from './color';
 import { CSS_VARS } from './cssVarMap';
 import { resolvePalette } from './palette';
 import { deriveRoles, isRoleKey, type RoleKey } from './roles';
 
 import type { ResolvedTheme, ThemeFile } from './types';
 
+const PIN_NAME_RE = /^--[a-zA-Z0-9-]{1,64}$/;
+const PIN_VALUE_MAX = 200;
+const PIN_VALUE_FORBIDDEN_RE = /[{};<>\\@]|\/\*/;
+
+/**
+ * Guard for pinned CSS variables, which are interpolated verbatim into a <style> element.
+ * Name: `--` plus 1-64 letters, digits or hyphens.
+ * Value: non-empty after trim, at most 200 characters, and none of `{ } ; < > \ @` or `/*`.
+ * `url(` is not rejected on its own: the forbidden characters already stop a value from
+ * leaving its declaration.
+ */
+export function isSafePin(name: string, value: string): boolean {
+  return (
+    PIN_NAME_RE.test(name) &&
+    typeof value === 'string' &&
+    value.trim().length > 0 &&
+    value.length <= PIN_VALUE_MAX &&
+    !PIN_VALUE_FORBIDDEN_RE.test(value)
+  );
+}
+
 export function resolveTheme(theme: ThemeFile): ResolvedTheme {
   const palette = resolvePalette(theme.palette);
   const explicit: Partial<Record<RoleKey, string>> = {};
   const pins: Record<string, string> = {};
+  const warnings: string[] = [];
   for (const [key, value] of Object.entries(theme.roles ?? {})) {
-    if (key.startsWith('--')) pins[key] = value;
-    else if (isRoleKey(key)) explicit[key] = value;
+    if (key.startsWith('--')) {
+      if (isSafePin(key, value)) pins[key] = value;
+      else warnings.push(`Ignored pinned variable "${key}": invalid name or value`);
+    } else if (isRoleKey(key)) explicit[key] = value;
   }
   const roles = deriveRoles(palette, explicit);
   const vars: Record<string, string> = {};
   for (const [name, fn] of Object.entries(CSS_VARS)) vars[name] = fn(roles, palette);
   Object.assign(vars, pins);
+  const surface = parseColor(vars['--color-surface']);
   return {
     id: theme.id,
     name: theme.name,
     vars,
-    isDarkBackground: isDarkColor(roles['surface.base']),
+    isDarkBackground: isDarkColor(surface ?? roles['surface.base']),
+    ...(warnings.length > 0 ? { warnings } : {}),
   };
 }
 

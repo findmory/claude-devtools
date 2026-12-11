@@ -7,6 +7,7 @@ import { useCallback, useRef } from 'react';
 
 import { api } from '@renderer/api';
 import { useStore } from '@renderer/store';
+import { DEFAULT_THEME_ID } from '@shared/theme/builtins';
 
 import type { RepositoryDropdownItem } from './useSettingsConfig';
 import type { AppConfig, NotificationTrigger } from '@renderer/types/data';
@@ -308,7 +309,7 @@ export function useSettingsHandlers({
           useNativeTitleBar: false,
           defaultPermissionMode: 'settings',
         },
-        appearance: { themeId: 'default-dark' },
+        appearance: { themeId: DEFAULT_THEME_ID },
         display: {
           showTimestamps: true,
           compactMode: false,

@@ -25,6 +25,12 @@ export function applyThemeCss(
   try {
     localStorage.setItem(THEME_CSS_CACHE_KEY, JSON.stringify({ css, appearance }));
   } catch {
-    // Storage full or unavailable: first paint falls back to index.css defaults
+    // Storage full or unavailable: drop any stale entry so the next launch
+    // does not paint the previous theme, then fall back to index.css defaults
+    try {
+      localStorage.removeItem(THEME_CSS_CACHE_KEY);
+    } catch {
+      // Nothing more to do
+    }
   }
 }

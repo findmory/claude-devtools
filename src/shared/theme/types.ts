@@ -37,4 +37,6 @@ export interface ResolvedTheme {
   name: string;
   vars: Record<string, string>;
   isDarkBackground: boolean;
+  /** One message per ignored pinned variable. Omitted when there are none. */
+  warnings?: string[];
 }

@@ -1,4 +1,7 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   applyThemeCss,
@@ -35,5 +38,40 @@ describe('applyThemeCss', () => {
       css: 'css-text',
       appearance: 'dark',
     });
+  });
+
+  it('removes a stale cache entry when the write fails', () => {
+    applyThemeCss('old', true);
+    expect(localStorage.getItem(THEME_CSS_CACHE_KEY)).not.toBeNull();
+    const spy = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+      throw new Error('QuotaExceededError');
+    });
+    try {
+      applyThemeCss('new', true);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(localStorage.getItem(THEME_CSS_CACHE_KEY)).toBeNull();
+  });
+});
+
+describe('index.html first-paint script', () => {
+  afterEach(() => {
+    document.getElementById(THEME_STYLE_ID)?.remove();
+  });
+
+  const html = readFileSync(resolve(__dirname, '../../../src/renderer/index.html'), 'utf8');
+
+  it('uses the same style id and cache key as applyThemeCss', () => {
+    expect(html).toContain(`'${THEME_CSS_CACHE_KEY}'`);
+    expect(html).toContain(`'${THEME_STYLE_ID}'`);
+  });
+
+  it('reads the key that applyThemeCss writes', () => {
+    const setItem = vi.spyOn(localStorage, 'setItem');
+    applyThemeCss('css-text', true);
+    const writtenKey = setItem.mock.calls[0][0];
+    setItem.mockRestore();
+    expect(html).toContain(`localStorage.getItem('${writtenKey}')`);
   });
 });
