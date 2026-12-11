@@ -13,10 +13,11 @@ The app has two hard-coded looks, dark and light, plus a "system" mode that foll
 - A theme is defined by a small **palette** (Dracula-style), with optional **roles** and **region overrides** on top.
 - Separate global **typography** settings: UI font, code font, and per-region font and size.
 - Users can create, duplicate, edit, import and export themes. Changes apply live.
+- VS Code color themes can be imported directly, which opens up the VS Code theme marketplace as a source.
 
 ## Non-goals (v1)
 
-- Importers for base16/base24, VS Code, iTerm or Windows Terminal formats. Sample themes are converted by hand into the native format and shipped as built-ins.
+- Importers for base16/base24, iTerm, Terminal.app or Windows Terminal formats.
 - Background images, gradients, density/padding, border radius, line height.
 - Time-of-day or OS-driven theme switching.
 - Migration of the old `general.theme` setting. There are no existing users. The field is removed.
@@ -123,6 +124,68 @@ Stored in config, survives theme switches.
 - Per region and sub-area: `font` (overrides UI font, or code font for `claude.code`) and `scale` (80% to 150%, default 100%).
 - Cmd +/- zoom is unchanged and scales everything on top.
 
+## VS Code theme import
+
+`src/shared/theme/importers/vscode.ts` converts a VS Code color theme (`"$schema": "vscode://schemas/color-theme"`, or any file with `colors` and/or `tokenColors`) into a native theme. It is pure, unit-tested, and used both for user imports and to build the bundled VS Code-derived built-ins.
+
+**Parsing.** VS Code theme files are JSONC: comments and trailing commas are allowed. Parsed with `jsonc-parser` (new dependency, the parser VS Code itself uses). `include` (theme inheritance) is not followed in v1. The import reports a warning that inherited colors are missing.
+
+**Output shape.** The importer fills all three layers and keeps the region overrides explicit, so the imported theme looks like the original rather than like a palette re-derivation.
+
+**Palette** (first key present wins):
+
+| Slot | VS Code keys |
+|---|---|
+| `background` | `editor.background` |
+| `foreground` | `foreground`, `editor.foreground` |
+| `selection` | `editor.selectionBackground` |
+| `currentLine` | `editor.lineHighlightBackground` |
+| `comment` | effective token color for `comment` |
+| `red` | `charts.red`, `terminal.ansiRed`, `errorForeground` |
+| `orange` | `charts.orange` |
+| `yellow` | `charts.yellow`, `terminal.ansiYellow` |
+| `green` | `charts.green`, `terminal.ansiGreen` |
+| `blue` | `charts.blue`, `terminal.ansiBlue` |
+| `cyan` | `terminal.ansiCyan`, effective token color for `entity.name.type` |
+| `purple` | `charts.purple`, `terminal.ansiMagenta` |
+| `pink` | effective token color for `keyword.control` if no other slot uses it |
+
+**Roles:**
+
+| Role | VS Code keys |
+|---|---|
+| `surface.raised` | `editorWidget.background` |
+| `surface.overlay` | `menu.background`, `quickInput.background` |
+| `surface.sidebar` | `sideBar.background` |
+| `text.secondary` | `descriptionForeground` |
+| `text.muted` | `disabledForeground`, `input.placeholderForeground` |
+| `border.default` | `widget.border`, `panel.border` |
+| `border.emphasis` | `input.border`, `dropdown.border` |
+| `accent` | `focusBorder`, `button.background` |
+| `link` | `textLink.foreground` |
+| `error` / `warning` / `info` / `success` | `errorForeground` / `editorWarning.foreground`, `list.warningForeground` / `editorInfo.foreground` / `gitDecoration.addedResourceForeground` |
+| `diff.*` | `diffEditor.insertedLineBackground`, `insertedTextBackground`, `removedLineBackground`, `removedTextBackground` |
+| `search.highlight` / `search.highlightActive` | `editor.findMatchHighlightBackground` / `editor.findMatchBackground` |
+| `ansi.*` | `terminal.ansi*` (16 keys) |
+| `syntax.*` | effective token colors, see below |
+
+**Regions:**
+
+| Region | VS Code keys |
+|---|---|
+| `chrome` | `titleBar.*`, `tab.*`, `editorGroupHeader.*` |
+| `composer` | `agentsChatInput.*`, else `input.*` |
+| `you` | `chat.requestBubbleBackground`, `chat.requestBorder` |
+| `claude.code` | `textCodeBlock.background`, `textPreformat.*` |
+| `claude.thinking` | `textBlockQuote.*` |
+| `claude.tools` | `editorWidget.*` |
+| `sessions` | `sideBar.*`, `list.hoverBackground`, `list.activeSelectionBackground` |
+| `right` | `panel.*`, `terminal.background`, `terminal.foreground` |
+
+**Syntax token colors.** `tokenColors` is a list of TextMate rules. For each syntax role the importer takes a representative scope (`keyword` → `keyword.control`, `string` → `string.quoted.double`, `number` → `constant.numeric`, `function` → `entity.name.function`, `type` → `entity.name.type`, `comment` → `comment.line`, `variable` → `variable.other`, `operator` → `keyword.operator`, `punctuation` → `punctuation.separator`). It picks the rule whose selector is the longest dot-prefix of that scope, with later rules winning ties. This is how VS Code resolves them. Selectors with descendant parts (`string variable`) and exclusions are ignored. `fontStyle` is ignored in v1.
+
+**Missing values** fall through to the normal derivation, so a file with only `editor.background` and `editor.foreground` still imports as a complete theme. The import result lists every VS Code key that was used and reports unmapped keys as a count, not as warnings.
+
 ## How it renders
 
 ```text
@@ -148,7 +211,10 @@ applyTheme(vars) → one <style id="theme-vars"> with :root { ... } and
 ## Storage
 
 - **Custom themes:** one file per theme in `~/.claude/claude-devtools-themes/<id>.json`, next to the existing config file. The main process watches the folder (same debounced watcher pattern as sessions) and pushes changes to the renderer. Files can be dropped in or edited by hand.
-- **Built-in themes:** bundled in `src/shared/theme/builtins/*.json`: Default Dark, Default Light, plus the user's sample themes. They are read-only and their ids are reserved. Default Dark and Default Light set explicit `roles` wherever derivation differs from today's hand-picked values, so they reproduce the current look exactly.
+- **Built-in themes:** bundled in `src/shared/theme/builtins/*.json`, read-only, ids reserved:
+  - **Default Dark** and **Default Light**: today's two looks.
+  - **Dark 2026**: produced by the VS Code importer from the user's VS Code theme. The source file is kept at `src/shared/theme/builtins/sources/dark-2026.vscode.jsonc` and a test checks the built-in still matches a fresh import.
+  - **Dracula Classic**: hand-written from the official palette table. The terminal colors come from the Dracula Terminal.app profile. Default Dark and Default Light set explicit `roles` wherever derivation differs from today's hand-picked values, so they reproduce the current look exactly.
 - **Config:** a new `appearance` section in `AppConfig`:
 
   ```ts
@@ -163,6 +229,7 @@ applyTheme(vars) → one <style id="theme-vars"> with :root { ... } and
   ```
 
   `general.theme` is removed from `ConfigManager`, `shared/types`, `configValidation` and the settings UI. `appearance` gets its own validator in `configValidation.ts` and a deep merge in `mergeWithDefaults`.
+- **Format detection on import:** a file with `palette` is native. A file with `colors` or `tokenColors` (or a `vscode://schemas/color-theme` schema) goes through the VS Code importer. Anything else is rejected with "Not a theme file."
 - **Theme validation:** `src/shared/theme/schema.ts` parses a theme file tolerantly. Bad values produce field-level errors (`palette.red: "#GG0000" is not a color`). Unknown keys produce warnings and are ignored. Missing `background` or `foreground` is an error. The same parser is used for files on disk, imports and pasted JSON.
 
 ## IPC
@@ -204,11 +271,31 @@ Inside the six regions, hard-coded Tailwind palette classes and hex values are r
 - `schema.ts`: valid files, missing required slots, bad colors, unknown keys, slot-name references.
 - `cssVarMap.ts`: every variable in `index.css` `:root` is mapped (fails on unmapped additions).
 - Built-ins: every bundled theme parses with zero errors and zero warnings.
+- VS Code importer: JSONC with comments and trailing commas, palette fallbacks between keys, token rule specificity (longest prefix wins, later rule wins ties), descendant selectors ignored, a colors-only file and a tokenColors-only file, and Dark 2026 import matches its committed built-in.
 - Default Dark resolved through the pipeline reproduces today's `:root` values (snapshot), so switching to themes changes nothing visually.
 - `configValidation`: `appearance` accepted and bad values rejected. `general.theme` is now rejected.
 - Theme store (main): save, list, delete, rename, duplicate, reject built-in ids, watcher events.
 
 ## Open items
 
-- The user's sample themes (format: anything; converted by hand into built-ins).
+- More sample themes from the user. VS Code theme files go through the importer. Anything else is converted by hand.
 - Exact derivation percentages get tuned by eye against Default Dark and Default Light during implementation. The snapshot test pins the result.
+
+## Appendix: Dracula Classic source values
+
+Palette (official table): background `#282A36`, currentLine `#6272A4`, selection `#44475A`, foreground `#F8F8F2`, comment `#6272A4`, red `#FF5555`, orange `#FFB86C`, yellow `#F1FA8C`, green `#50FA7B`, cyan `#8BE9FD`, purple `#BD93F9`, pink `#FF79C6`.
+
+Terminal colors (decoded from the Dracula Terminal.app profile):
+
+| ANSI | Normal | Bright |
+|---|---|---|
+| black | `#282A36` | `#44475A` |
+| red | `#FF5555` | `#FF6E67` |
+| green | `#50FA7B` | `#5AF78E` |
+| yellow | `#F1FA8C` | `#FFFFA5` |
+| blue | `#BD93F9` | `#CAA9FA` |
+| magenta | `#FF79C6` | `#FF92D0` |
+| cyan | `#8BE9FD` | `#9AEDFE` |
+| white | `#F8F8F2` (not in profile, uses foreground) | `#F8F8F2` |
+
+The profile's own background (`#1E1F29`) and text (`#FFFFFF`) are ignored in favor of the official palette.
