@@ -137,7 +137,7 @@ Stored in config, survives theme switches.
 | Slot | VS Code keys |
 |---|---|
 | `background` | `editor.background` |
-| `foreground` | `foreground`, `editor.foreground` |
+| `foreground` | `editor.foreground`, `foreground` |
 | `selection` | `editor.selectionBackground` |
 | `currentLine` | `editor.lineHighlightBackground` |
 | `comment` | effective token color for `comment` |
@@ -214,6 +214,7 @@ applyTheme(vars) → one <style id="theme-vars"> with :root { ... } and
 - **Built-in themes:** bundled in `src/shared/theme/builtins/*.json`, read-only, ids reserved:
   - **Default Dark** and **Default Light**: today's two looks.
   - **Dark 2026**: produced by the VS Code importer from the user's VS Code theme. The source file is kept at `src/shared/theme/builtins/sources/dark-2026.vscode.jsonc` and a test checks the built-in still matches a fresh import.
+  - **Bearded Theme Light**: produced by the VS Code importer from `src/shared/theme/builtins/sources/bearded-theme-light.vscode.jsonc`, with the same sync test. Its license must be checked before it ships (see Open items).
   - **Dracula Classic**: hand-written from the official palette table. The terminal colors come from the Dracula Terminal.app profile. Default Dark and Default Light set explicit `roles` wherever derivation differs from today's hand-picked values, so they reproduce the current look exactly.
 - **Config:** a new `appearance` section in `AppConfig`:
 
@@ -278,6 +279,7 @@ Inside the six regions, hard-coded Tailwind palette classes and hex values are r
 
 ## Open items
 
+- Check the licenses of the bundled VS Code-derived themes (Dark 2026, Bearded Theme Light) before they ship. If a license doesn't allow bundling, the theme stays a test fixture only and users import it themselves.
 - More sample themes from the user. VS Code theme files go through the importer. Anything else is converted by hand.
 - Exact derivation percentages get tuned by eye against Default Dark and Default Light during implementation. The snapshot test pins the result.
 
