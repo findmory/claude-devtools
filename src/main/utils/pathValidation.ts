@@ -89,12 +89,32 @@ function matchesSensitivePattern(normalizedPath: string): boolean {
   return SENSITIVE_PATTERNS.some((pattern) => pattern.test(normalizedPath));
 }
 
+/** Folders that hold Claude's temp roots. macOS resolves /tmp to /private/tmp. */
+const CLAUDE_TEMP_PARENTS = ['/tmp', '/private/tmp'];
+const CLAUDE_TEMP_PREFIX = 'claude-';
+
+/**
+ * True when the path is inside a folder directly under /tmp or /private/tmp
+ * whose name starts with "claude-" (for example a session scratchpad).
+ */
+function isWithinClaudeTempRoot(normalizedPath: string): boolean {
+  if (process.platform === 'win32') return false;
+  return CLAUDE_TEMP_PARENTS.some((parent) => {
+    if (!normalizedPath.startsWith(parent + '/')) return false;
+    const firstSegment = normalizedPath.slice(parent.length + 1).split('/')[0];
+    return (
+      firstSegment.startsWith(CLAUDE_TEMP_PREFIX) && firstSegment.length > CLAUDE_TEMP_PREFIX.length
+    );
+  });
+}
+
 /**
  * Checks if a path is within allowed directories.
  *
  * Allowed directories:
  * - The project path itself
  * - The ~/.claude directory (for session data)
+ * - Claude temp folders (/tmp/claude-*, /private/tmp/claude-*)
  *
  * @param normalizedPath - The normalized absolute path to check
  * @param projectPath - The project root path (can be null for global access)
@@ -111,6 +131,11 @@ export function isPathWithinAllowedDirectories(
 
   // Always allow access to ~/.claude for session data
   if (isPathWithinRoot(normalizedTarget, normalizedClaudeDir)) {
+    return true;
+  }
+
+  // Claude temp folders (scratchpads, plan drafts)
+  if (isWithinClaudeTempRoot(normalizedTarget)) {
     return true;
   }
 
@@ -131,7 +156,7 @@ export function isPathWithinAllowedDirectories(
  * Security checks performed:
  * 1. Path must be absolute
  * 2. Path traversal prevention (no ..)
- * 3. Must be within allowed directories (project or ~/.claude)
+ * 3. Must be within allowed directories (project, ~/.claude, or Claude temp folders)
  * 4. Must not match sensitive file patterns
  *
  * @param filePath - The file path to validate
