@@ -57,7 +57,6 @@ export interface TabSlice {
   setActiveProject: (projectId: string) => void;
 
   // Per-tab UI state actions
-  setTabContextPanelVisible: (tabId: string, visible: boolean) => void;
   updateTabLabel: (tabId: string, label: string) => void;
 
   // Multi-select actions
@@ -434,16 +433,6 @@ export const createTabSlice: StateCreator<AppState, [], [], TabSlice> = (set, ge
     const newLayout = updateTabInLayout(paneLayout, tabId, (tab) => ({
       ...tab,
       label,
-    }));
-    set(syncFromLayout(newLayout));
-  },
-
-  // Set context panel visibility for a specific tab
-  setTabContextPanelVisible: (tabId: string, visible: boolean) => {
-    const { paneLayout } = get();
-    const newLayout = updateTabInLayout(paneLayout, tabId, (tab) => ({
-      ...tab,
-      showContextPanel: visible,
     }));
     set(syncFromLayout(newLayout));
   },

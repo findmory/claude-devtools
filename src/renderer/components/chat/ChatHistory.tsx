@@ -10,13 +10,9 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { ChevronsDown } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 
-import { SessionContextPanel } from './SessionContextPanel/index';
-
 /** Pixels from bottom considered "near bottom" for scroll-button visibility and auto-scroll. */
 const SCROLL_THRESHOLD = 300;
 const NO_PENDING_PROMPTS: PendingPrompt[] = [];
-/** Must match the `w-80` (320px) context panel width used in the layout below. */
-const CONTEXT_PANEL_WIDTH_PX = 320;
 
 import { ChatHistoryEmptyState } from './ChatHistoryEmptyState';
 import { ChatHistoryItem } from './ChatHistoryItem';
@@ -24,7 +20,6 @@ import { ChatHistoryLoadingState } from './ChatHistoryLoadingState';
 import { PendingPromptBubble } from './PendingPromptBubble';
 
 import type { PendingPrompt } from '@renderer/store/slices/agentSlice';
-import type { ContextInjection } from '@renderer/types/contextInjection';
 
 /**
  * Waits for two requestAnimationFrame cycles, allowing the virtualizer to render.
@@ -44,16 +39,8 @@ export const ChatHistory = ({ tabId }: ChatHistoryProps): JSX.Element => {
   const VIRTUALIZATION_THRESHOLD = 30;
   const ESTIMATED_CHAT_ITEM_HEIGHT = 260;
 
-  // Per-tab UI state (context panel, scroll position, expansion) from useTabUI
-  const {
-    isContextPanelVisible,
-    setContextPanelVisible,
-    saveScrollPosition,
-    expandAIGroup,
-    expandSubagentTrace,
-    selectedContextPhase,
-    setSelectedContextPhase,
-  } = useTabUI();
+  // Per-tab UI state (scroll position, expansion) from useTabUI
+  const { saveScrollPosition, expandAIGroup, expandSubagentTrace } = useTabUI();
 
   // Global store subscriptions (shared data)
   const {
@@ -89,19 +76,11 @@ export const ChatHistory = ({ tabId }: ChatHistoryProps): JSX.Element => {
       return {
         conversation: td?.conversation ?? s.conversation,
         conversationLoading: td?.conversationLoading ?? s.conversationLoading,
-        sessionContextStats: td?.sessionContextStats ?? s.sessionContextStats,
-        sessionPhaseInfo: td?.sessionPhaseInfo ?? s.sessionPhaseInfo,
         sessionDetail: td?.sessionDetail ?? s.sessionDetail,
       };
     })
   );
-  const {
-    conversation,
-    conversationLoading,
-    sessionContextStats,
-    sessionPhaseInfo,
-    sessionDetail,
-  } = tabData;
+  const { conversation, conversationLoading, sessionDetail } = tabData;
 
   // Prompts sent from the composer that haven't reached the JSONL yet
   const sessionId = sessionDetail?.session?.id;
@@ -121,9 +100,6 @@ export const ChatHistory = ({ tabId }: ChatHistoryProps): JSX.Element => {
     agentReconcilePending(sessionId, userTimes);
   }, [conversation, pendingPrompts, sessionId, agentReconcilePending]);
 
-  // State for Context button hover (local state OK - doesn't need per-tab isolation)
-  const [isContextButtonHovered, setIsContextButtonHovered] = useState(false);
-
   // Determine if this tab instance is currently active
   // Use tabId prop if provided, otherwise fall back to activeTabId (for backwards compatibility)
   const effectiveTabId = tabId ?? activeTabId;
@@ -132,63 +108,6 @@ export const ChatHistory = ({ tabId }: ChatHistoryProps): JSX.Element => {
   // Get THIS tab's pending navigation request
   const thisTab = effectiveTabId ? openTabs.find((t) => t.id === effectiveTabId) : null;
   const pendingNavigation = thisTab?.pendingNavigation;
-
-  // Compute all accumulated context injections (phase-aware)
-  const { allContextInjections, lastAiGroupTotalTokens } = useMemo(() => {
-    if (!sessionContextStats || !conversation?.items.length) {
-      return { allContextInjections: [] as ContextInjection[], lastAiGroupTotalTokens: undefined };
-    }
-
-    // Determine which phase to show
-    const effectivePhase = selectedContextPhase;
-
-    // If a specific phase is selected, find the last AI group in that phase
-    let targetAiGroupId: string | undefined;
-    if (effectivePhase !== null && sessionPhaseInfo) {
-      const phase = sessionPhaseInfo.phases.find((p) => p.phaseNumber === effectivePhase);
-      if (phase) {
-        targetAiGroupId = phase.lastAIGroupId;
-      }
-    }
-
-    // Default: use the last AI group overall
-    if (!targetAiGroupId) {
-      const lastAiItem = [...conversation.items].reverse().find((item) => item.type === 'ai');
-      if (lastAiItem?.type !== 'ai') {
-        return {
-          allContextInjections: [] as ContextInjection[],
-          lastAiGroupTotalTokens: undefined,
-        };
-      }
-      targetAiGroupId = lastAiItem.group.id;
-    }
-
-    const stats = sessionContextStats.get(targetAiGroupId);
-    const injections = stats?.accumulatedInjections ?? [];
-
-    // Get total tokens from the target AI group
-    let totalTokens: number | undefined;
-    const targetItem = conversation.items.find(
-      (item) => item.type === 'ai' && item.group.id === targetAiGroupId
-    );
-    if (targetItem?.type === 'ai') {
-      const responses = targetItem.group.responses || [];
-      for (let i = responses.length - 1; i >= 0; i--) {
-        const msg = responses[i];
-        if (msg.type === 'assistant' && msg.usage) {
-          const usage = msg.usage;
-          totalTokens =
-            (usage.input_tokens ?? 0) +
-            (usage.output_tokens ?? 0) +
-            (usage.cache_read_input_tokens ?? 0) +
-            (usage.cache_creation_input_tokens ?? 0);
-          break;
-        }
-      }
-    }
-
-    return { allContextInjections: injections, lastAiGroupTotalTokens: totalTokens };
-  }, [sessionContextStats, conversation, selectedContextPhase, sessionPhaseInfo]);
 
   // State for navigation highlight (blue, used for Turn navigation from CLAUDE.md panel)
   const [isNavigationHighlight, setIsNavigationHighlight] = useState(false);
@@ -249,10 +168,6 @@ export const ChatHistory = ({ tabId }: ChatHistoryProps): JSX.Element => {
     [groupIndexMap, rowVirtualizer, shouldVirtualize]
   );
 
-  // Sticky context button height (py-3 = 12px padding * 2 + button height ~28px + pt-3 = 12px)
-  // Total: approximately 52px, round up to 60px for safety
-  const STICKY_BUTTON_OFFSET = allContextInjections.length > 0 ? 60 : 0;
-
   // Unified navigation controller - replaces useNavigationCoordinator + useSearchContextNavigation
   // Must be created before useAutoScrollBottom so we can pass shouldDisableAutoScroll
   const {
@@ -275,7 +190,6 @@ export const ChatHistory = ({ tabId }: ChatHistoryProps): JSX.Element => {
     expandAIGroup,
     expandSubagentTrace,
     scrollContainerRef,
-    stickyOffset: STICKY_BUTTON_OFFSET,
     ensureGroupVisible,
     setSearchQuery: setSearchQueryForTab,
     selectSearchMatch,
@@ -569,6 +483,29 @@ export const ChatHistory = ({ tabId }: ChatHistoryProps): JSX.Element => {
     [conversation, ensureGroupVisible, setHighlightedGroupId, expandAIGroup]
   );
 
+  // Jumps requested from the right panel's Context section
+  const contextNavRequest = useStore((s) =>
+    effectiveTabId ? s.tabUIStates.get(effectiveTabId)?.contextNavRequest : undefined
+  );
+  const consumeContextNavRequest = useStore((s) => s.consumeContextNavRequest);
+
+  useEffect(() => {
+    if (!contextNavRequest || !effectiveTabId || !conversation) return;
+    consumeContextNavRequest(effectiveTabId, contextNavRequest.id);
+    if (contextNavRequest.kind === 'turn') handleNavigateToTurn(contextNavRequest.turnIndex);
+    else if (contextNavRequest.kind === 'tool')
+      handleNavigateToTool(contextNavRequest.turnIndex, contextNavRequest.toolUseId);
+    else handleNavigateToUserGroup(contextNavRequest.turnIndex);
+  }, [
+    contextNavRequest,
+    effectiveTabId,
+    conversation,
+    consumeContextNavRequest,
+    handleNavigateToTurn,
+    handleNavigateToTool,
+    handleNavigateToUserGroup,
+  ]);
+
   // Scroll to current search result when it changes
   useEffect(() => {
     const currentMatch = currentSearchIndex >= 0 ? searchMatches[currentSearchIndex] : null;
@@ -742,12 +679,11 @@ export const ChatHistory = ({ tabId }: ChatHistoryProps): JSX.Element => {
         el.getBoundingClientRect().top -
         container.getBoundingClientRect().top +
         container.scrollTop -
-        STICKY_BUTTON_OFFSET -
         8;
       container.scrollTop = Math.max(0, top);
       return true;
     },
-    [groupIndexMap, rowVirtualizer, shouldVirtualize, STICKY_BUTTON_OFFSET]
+    [groupIndexMap, rowVirtualizer, shouldVirtualize]
   );
 
   // Returning to this tab: land on the first new response, the reading spot, or the
@@ -835,34 +771,10 @@ export const ChatHistory = ({ tabId }: ChatHistoryProps): JSX.Element => {
           style={{ backgroundColor: 'var(--color-surface)' }}
           onScroll={checkScrollButton}
         >
-          {/* Sticky Context button */}
-          {allContextInjections.length > 0 && (
-            <div className="pointer-events-none sticky top-0 z-10 flex justify-end px-4 pb-0 pt-3">
-              <button
-                onClick={() => setContextPanelVisible(!isContextPanelVisible)}
-                onMouseEnter={() => setIsContextButtonHovered(true)}
-                onMouseLeave={() => setIsContextButtonHovered(false)}
-                className="pointer-events-auto flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs shadow-lg transition-colors"
-                style={{
-                  backgroundColor: isContextPanelVisible
-                    ? 'var(--context-btn-active-bg)'
-                    : isContextButtonHovered
-                      ? 'var(--context-btn-bg-hover)'
-                      : 'var(--context-btn-bg)',
-                  color: isContextPanelVisible
-                    ? 'var(--context-btn-active-text)'
-                    : 'var(--color-text-secondary)',
-                }}
-              >
-                Context ({allContextInjections.length})
-              </button>
-            </div>
-          )}
           <div
             ref={contentRef}
             className="mx-auto max-w-5xl px-6 pt-8"
             style={{
-              marginTop: allContextInjections.length > 0 ? '-2rem' : 0,
               // Leave room for the composer's floating cards (see PromptComposer)
               paddingBottom: 'calc(2rem + var(--composer-overlay, 0px))',
             }}
@@ -942,10 +854,7 @@ export const ChatHistory = ({ tabId }: ChatHistoryProps): JSX.Element => {
             className="absolute z-20 flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs shadow-lg transition-[right] duration-200"
             style={{
               bottom: 'calc(1.25rem + var(--composer-overlay, 0px))',
-              right:
-                isContextPanelVisible && allContextInjections.length > 0
-                  ? `calc(${CONTEXT_PANEL_WIDTH_PX}px + 1rem)`
-                  : '1rem',
+              right: '1rem',
               backgroundColor: 'var(--context-btn-bg)',
               color: 'var(--color-text-secondary)',
               border: '1px solid var(--color-border-emphasis)',
@@ -956,24 +865,6 @@ export const ChatHistory = ({ tabId }: ChatHistoryProps): JSX.Element => {
             <ChevronsDown className="size-3.5" />
             <span>{hasNewActivity ? 'New activity' : 'Bottom'}</span>
           </button>
-        )}
-
-        {/* Context panel sidebar */}
-        {isContextPanelVisible && allContextInjections.length > 0 && (
-          <div className="w-80 shrink-0">
-            <SessionContextPanel
-              injections={allContextInjections}
-              onClose={() => setContextPanelVisible(false)}
-              projectRoot={sessionDetail?.session?.projectPath}
-              onNavigateToTurn={handleNavigateToTurn}
-              onNavigateToTool={handleNavigateToTool}
-              onNavigateToUserGroup={handleNavigateToUserGroup}
-              totalSessionTokens={lastAiGroupTotalTokens}
-              phaseInfo={sessionPhaseInfo ?? undefined}
-              selectedPhase={selectedContextPhase}
-              onPhaseChange={setSelectedContextPhase}
-            />
-          </div>
         )}
       </div>
     </div>

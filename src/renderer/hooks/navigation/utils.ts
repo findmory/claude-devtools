@@ -215,20 +215,16 @@ export function waitForScrollEnd(container: HTMLElement, timeoutMs = 400): Promi
 
 /**
  * Calculate the scrollTop value to center an element in the visible area
- * of a scroll container, accounting for sticky offset.
+ * of a scroll container.
  */
-export function calculateCenteredScrollTop(
-  element: HTMLElement,
-  container: HTMLElement,
-  stickyOffset: number
-): number {
+export function calculateCenteredScrollTop(element: HTMLElement, container: HTMLElement): number {
   const containerRect = container.getBoundingClientRect();
   const elementRect = element.getBoundingClientRect();
 
-  const visibleHeight = containerRect.height - stickyOffset;
+  const visibleHeight = containerRect.height;
   const elementCenterRelativeToContainer =
     elementRect.top - containerRect.top + container.scrollTop + elementRect.height / 2;
-  const targetScrollTop = elementCenterRelativeToContainer - visibleHeight / 2 - stickyOffset;
+  const targetScrollTop = elementCenterRelativeToContainer - visibleHeight / 2;
 
   return Math.max(0, targetScrollTop);
 }

@@ -329,7 +329,7 @@ interface TabUIState {
   expandedAIGroupIds: Set<string>;
   expandedDisplayItemIds: Map<string, Set<string>>;
   expandedSubagentTraceIds: Set<string>;
-  showContextPanel: boolean;
+  contextNavRequest?: ContextNavRequest;
   selectedContextPhase: number | null;
   savedScrollTop?: number;
 }

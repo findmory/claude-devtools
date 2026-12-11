@@ -150,6 +150,23 @@ export function reconcilePendingPrompts(
   return arrived > 0 ? pending.slice(arrived) : pending;
 }
 
+/**
+ * What a session's status dot shows (tab and session list):
+ *  - waiting: Claude is blocked on you (question, plan or tool approval) → solid orange
+ *  - working: Claude is running → blinking green
+ *  - finished: a run ended while the tab was not visible → solid green (tabs only)
+ * Waiting wins over working because the run stays "running" while it waits.
+ */
+export type AgentActivity = 'waiting' | 'working' | 'finished' | null;
+
+export function getAgentActivity(agent: AgentSessionState | undefined): AgentActivity {
+  if (!agent) return null;
+  if (agent.attention === 'approval' || agent.permissions.length > 0) return 'waiting';
+  if (agent.status.state === 'running') return 'working';
+  if (agent.attention === 'finished') return 'finished';
+  return null;
+}
+
 function emptySession(sessionId: string): AgentSessionState {
   return {
     status: { sessionId, state: 'idle' },

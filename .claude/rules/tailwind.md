@@ -54,7 +54,7 @@ Use theme-aware classes that reference CSS variables:
 - Output blocks: `--output-bg`, `--output-border`, `--output-text`, `--output-content-border`
 - Cards/Subagents: `--card-bg`, `--card-border`, `--card-header-*`, `--card-icon-muted`, `--card-separator`
 - Highlights: `--skill-highlight-*`, `--path-highlight-*`
-- UI elements: `--interruption-*`, `--warning-*`, `--plan-exit-*`, `--error-highlight-*`, `--kbd-*`, `--context-btn-*`
+- UI elements: `--interruption-*`, `--warning-*`, `--plan-exit-*`, `--error-highlight-*`, `--kbd-*`, `--context-btn-bg`
 
 ## Dark/Light Theme
 Both themes supported via `:root` and `:root.light` in index.css.

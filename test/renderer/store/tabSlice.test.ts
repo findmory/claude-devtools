@@ -388,56 +388,6 @@ describe('tabSlice', () => {
     });
   });
 
-  describe('setTabContextPanelVisible', () => {
-    it('should set context panel visibility for a tab', () => {
-      store.getState().openTab({
-        type: 'session',
-        sessionId: 'session-1',
-        projectId: 'project-1',
-        label: 'Session 1',
-      });
-      const tabId = store.getState().activeTabId!;
-
-      // Initially undefined
-      expect(store.getState().openTabs[0].showContextPanel).toBeUndefined();
-
-      // Set to true
-      store.getState().setTabContextPanelVisible(tabId, true);
-      expect(store.getState().openTabs[0].showContextPanel).toBe(true);
-
-      // Set to false
-      store.getState().setTabContextPanelVisible(tabId, false);
-      expect(store.getState().openTabs[0].showContextPanel).toBe(false);
-    });
-
-    it('should only update the specified tab', () => {
-      store.getState().openTab({
-        type: 'session',
-        sessionId: 'session-1',
-        projectId: 'project-1',
-        label: 'Session 1',
-      });
-      const tab1Id = store.getState().activeTabId!;
-
-      store.getState().openTab({
-        type: 'session',
-        sessionId: 'session-2',
-        projectId: 'project-1',
-        label: 'Session 2',
-      });
-
-      // Set context panel visible for tab 1
-      store.getState().setTabContextPanelVisible(tab1Id, true);
-
-      // Tab 1 should have context panel visible, tab 2 should not
-      const tab1 = store.getState().openTabs.find((t) => t.id === tab1Id);
-      const tab2 = store.getState().openTabs.find((t) => t.id !== tab1Id);
-
-      expect(tab1?.showContextPanel).toBe(true);
-      expect(tab2?.showContextPanel).toBeUndefined();
-    });
-  });
-
   describe('enqueueTabNavigation', () => {
     it('should set pendingNavigation on the tab', () => {
       store.getState().openTab({

@@ -43,7 +43,6 @@ describe('tabUISlice', () => {
       expect(tabState?.expandedAIGroupIds.size).toBe(0);
       expect(tabState?.expandedDisplayItemIds.size).toBe(0);
       expect(tabState?.expandedSubagentTraceIds.size).toBe(0);
-      expect(tabState?.showContextPanel).toBe(false);
       expect(tabState?.savedScrollTop).toBeUndefined();
     });
 
@@ -238,30 +237,6 @@ describe('tabUISlice', () => {
     });
   });
 
-  describe('Context panel visibility - per-tab isolation', () => {
-    it('should set context panel visibility', () => {
-      store.getState().initTabUIState('tab-1');
-
-      expect(store.getState().isContextPanelVisibleForTab('tab-1')).toBe(false);
-
-      store.getState().setContextPanelVisibleForTab('tab-1', true);
-      expect(store.getState().isContextPanelVisibleForTab('tab-1')).toBe(true);
-
-      store.getState().setContextPanelVisibleForTab('tab-1', false);
-      expect(store.getState().isContextPanelVisibleForTab('tab-1')).toBe(false);
-    });
-
-    it('should isolate context panel visibility between tabs', () => {
-      store.getState().initTabUIState('tab-1');
-      store.getState().initTabUIState('tab-2');
-
-      store.getState().setContextPanelVisibleForTab('tab-1', true);
-
-      expect(store.getState().isContextPanelVisibleForTab('tab-1')).toBe(true);
-      expect(store.getState().isContextPanelVisibleForTab('tab-2')).toBe(false);
-    });
-  });
-
   describe('Scroll position - per-tab isolation', () => {
     it('should save and retrieve scroll position', () => {
       store.getState().initTabUIState('tab-1');
@@ -303,12 +278,10 @@ describe('tabUISlice', () => {
 
       // Set some UI state
       store.getState().toggleAIGroupExpansionForTab(tabId, 'group-1');
-      store.getState().setContextPanelVisibleForTab(tabId, true);
       store.getState().saveScrollPositionForTab(tabId, 300);
 
       // Verify state
       expect(store.getState().isAIGroupExpandedForTab(tabId, 'group-1')).toBe(true);
-      expect(store.getState().isContextPanelVisibleForTab(tabId)).toBe(true);
       expect(store.getState().getScrollPositionForTab(tabId)).toBe(300);
 
       // Close tab (should cleanup UI state)
@@ -348,7 +321,6 @@ describe('tabUISlice', () => {
       // Set different states for each tab
       store.getState().toggleAIGroupExpansionForTab(tab1Id, 'group-1');
       store.getState().toggleAIGroupExpansionForTab(tab2Id, 'group-2');
-      store.getState().setContextPanelVisibleForTab(tab1Id, true);
       store.getState().saveScrollPositionForTab(tab1Id, 100);
       store.getState().saveScrollPositionForTab(tab2Id, 500);
 
@@ -357,9 +329,6 @@ describe('tabUISlice', () => {
       expect(store.getState().isAIGroupExpandedForTab(tab1Id, 'group-2')).toBe(false);
       expect(store.getState().isAIGroupExpandedForTab(tab2Id, 'group-1')).toBe(false);
       expect(store.getState().isAIGroupExpandedForTab(tab2Id, 'group-2')).toBe(true);
-
-      expect(store.getState().isContextPanelVisibleForTab(tab1Id)).toBe(true);
-      expect(store.getState().isContextPanelVisibleForTab(tab2Id)).toBe(false);
 
       expect(store.getState().getScrollPositionForTab(tab1Id)).toBe(100);
       expect(store.getState().getScrollPositionForTab(tab2Id)).toBe(500);
@@ -376,7 +345,6 @@ describe('tabUISlice', () => {
       expect(store.getState().isSubagentTraceExpandedForTab('nonexistent', 'subagent-1')).toBe(
         false
       );
-      expect(store.getState().isContextPanelVisibleForTab('nonexistent')).toBe(false);
       expect(store.getState().getScrollPositionForTab('nonexistent')).toBeUndefined();
     });
 
@@ -387,6 +355,42 @@ describe('tabUISlice', () => {
       // Should have created the state
       expect(store.getState().tabUIStates.has('lazy-tab')).toBe(true);
       expect(store.getState().isAIGroupExpandedForTab('lazy-tab', 'group-1')).toBe(true);
+    });
+  });
+
+  describe('Context navigation requests', () => {
+    it('stores a request with a fresh id each time', () => {
+      store.getState().requestContextNavigation('tab-1', { kind: 'turn', turnIndex: 3 });
+      const first = store.getState().tabUIStates.get('tab-1')?.contextNavRequest;
+      expect(first).toMatchObject({ kind: 'turn', turnIndex: 3 });
+      expect(typeof first?.id).toBe('string');
+
+      store.getState().requestContextNavigation('tab-1', { kind: 'turn', turnIndex: 3 });
+      const second = store.getState().tabUIStates.get('tab-1')?.contextNavRequest;
+      expect(second?.id).not.toBe(first?.id);
+    });
+
+    it('consumes only a matching id', () => {
+      store.getState().requestContextNavigation('tab-1', {
+        kind: 'tool',
+        turnIndex: 1,
+        toolUseId: 'tu-1',
+      });
+      const id = store.getState().tabUIStates.get('tab-1')?.contextNavRequest?.id ?? '';
+
+      store.getState().consumeContextNavRequest('tab-1', 'other');
+      expect(store.getState().tabUIStates.get('tab-1')?.contextNavRequest?.id).toBe(id);
+
+      store.getState().consumeContextNavRequest('tab-1', id);
+      expect(store.getState().tabUIStates.get('tab-1')?.contextNavRequest).toBeUndefined();
+    });
+
+    it('keeps requests per tab and drops them on cleanup', () => {
+      store.getState().requestContextNavigation('tab-1', { kind: 'userGroup', turnIndex: 2 });
+      expect(store.getState().tabUIStates.get('tab-2')?.contextNavRequest).toBeUndefined();
+
+      store.getState().cleanupTabUIState('tab-1');
+      expect(store.getState().tabUIStates.get('tab-1')).toBeUndefined();
     });
   });
 });

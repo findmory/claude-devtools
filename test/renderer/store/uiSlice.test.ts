@@ -4,7 +4,7 @@
 
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { FILE_SECTION_KEY } from '../../../src/renderer/store/slices/uiSlice';
+import { CONTEXT_SECTION_KEY, FILE_SECTION_KEY } from '../../../src/renderer/store/slices/uiSlice';
 import { getFullResetState } from '../../../src/renderer/store/utils/stateResetHelpers';
 import { installMockElectronAPI } from '../../mocks/electronAPI';
 
@@ -77,5 +77,25 @@ describe('uiSlice file pane', () => {
 
   it('full reset clears every open file', () => {
     expect(getFullResetState().openFilesByTab).toEqual({});
+  });
+});
+
+describe('uiSlice Context section', () => {
+  let store: TestStore;
+
+  beforeEach(() => {
+    installMockElectronAPI();
+    store = createTestStore();
+  });
+
+  it('starts collapsed', () => {
+    expect(store.getState().rightPanelCollapsedSections[CONTEXT_SECTION_KEY]).toBe(true);
+  });
+
+  it('reveal opens the panel and expands the section', () => {
+    store.setState({ rightPanelCollapsed: true });
+    store.getState().revealRightPanelSections([CONTEXT_SECTION_KEY]);
+    expect(store.getState().rightPanelCollapsed).toBe(false);
+    expect(store.getState().rightPanelCollapsedSections[CONTEXT_SECTION_KEY]).toBeUndefined();
   });
 });

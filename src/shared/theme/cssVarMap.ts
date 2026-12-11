@@ -190,9 +190,6 @@ const ENTRIES: readonly (readonly [string, VarFn])[] = [
 
   // Context button
   ['--context-btn-bg', (r) => a(r['text.primary'], 0.08)],
-  ['--context-btn-bg-hover', (r) => a(r['text.primary'], 0.14)],
-  ['--context-btn-active-bg', (r) => a(r.accent, 0.45)],
-  ['--context-btn-active-text', (r) => c(r['text.primary'])],
 
   // Skeletons
   ['--skeleton-base', (r) => m(r['surface.base'], r['text.primary'], 0.08)],

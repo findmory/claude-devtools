@@ -19,7 +19,7 @@ components/
 │   │   ├── ThinkingItem     # Extended thinking display
 │   │   └── TextItem         # Text output display
 │   ├── viewers/             # Content viewers (JSON, code, diff)
-│   ├── SessionContextPanel/ # Visible context tracking panel
+│   ├── SessionContextPanel/ # Visible context tracking panel (renders in the right panel's Context section, layout/ContextSection.tsx)
 │   │   ├── components/      # Section wrappers (ClaudeMdFilesSection, ToolOutputsSection, UserMessagesSection, etc.)
 │   │   ├── items/           # Per-injection item renderers (ClaudeMdItem, ToolOutputItem, UserMessageItem, etc.)
 │   │   ├── DirectoryTree/   # CLAUDE.md directory navigation
@@ -48,7 +48,7 @@ components/
 │   ├── TokenUsageDisplay    # Token breakdown with context stats hover
 │   └── WorktreeBadge        # Git worktree badge
 ├── dashboard/               # Overview and listing pages
-├── layout/                  # App shell, sidebars, headers
+├── layout/                  # App shell, sidebars, headers, right panel sections (ContextSection)
 ├── notifications/           # Notification panels and badges
 ├── search/                  # Search UI and results
 ├── settings/                # Settings pages and controls

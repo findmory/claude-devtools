@@ -139,9 +139,6 @@
   "--card-text-lighter": "#e4e4e7",
   "--card-separator": "#3f3f46",
   "--context-btn-bg": "rgba(255, 255, 255, 0.08)",
-  "--context-btn-bg-hover": "rgba(255, 255, 255, 0.14)",
-  "--context-btn-active-bg": "rgba(99, 102, 241, 0.45)",
-  "--context-btn-active-text": "#e0e7ff",
   "--skeleton-base": "#24262c",
   "--skeleton-base-light": "#2c2e35",
   "--skeleton-base-dim": "rgba(36, 38, 44, 0.6)"

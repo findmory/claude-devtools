@@ -73,8 +73,6 @@ interface UseTabNavigationControllerOptions {
   expandAIGroup: (groupId: string) => void;
   /** Ref to scroll container */
   scrollContainerRef: React.RefObject<HTMLDivElement>;
-  /** Height of sticky elements at top of scroll container */
-  stickyOffset?: number;
   /** Optional helper to ensure a target group is mounted (e.g., virtualized lists) */
   ensureGroupVisible?: (groupId: string) => Promise<void> | void;
   /** Function to expand a subagent trace (persists in per-tab state) */
@@ -125,7 +123,6 @@ export function useTabNavigationController(
     toolItemRefs,
     expandAIGroup,
     scrollContainerRef,
-    stickyOffset = 0,
     ensureGroupVisible,
     expandSubagentTrace,
     setSearchQuery,
@@ -255,7 +252,7 @@ export function useTabNavigationController(
       const targetElement = toolElement ?? element;
       const container = scrollContainerRef.current;
       if (targetElement && container) {
-        const targetScrollTop = calculateCenteredScrollTop(targetElement, container, stickyOffset);
+        const targetScrollTop = calculateCenteredScrollTop(targetElement, container);
         container.scrollTo({ top: targetScrollTop, behavior: 'smooth' });
         await waitForScrollEnd(container, 400);
       }
@@ -272,7 +269,6 @@ export function useTabNavigationController(
       aiGroupRefs,
       toolItemRefs,
       scrollContainerRef,
-      stickyOffset,
       ensureGroupVisible,
     ]
   );
@@ -340,7 +336,7 @@ export function useTabNavigationController(
       setPhase('scrolling');
       const container = scrollContainerRef.current;
       if (container && targetEl instanceof HTMLElement) {
-        const targetScrollTop = calculateCenteredScrollTop(targetEl, container, stickyOffset);
+        const targetScrollTop = calculateCenteredScrollTop(targetEl, container);
         container.scrollTo({ top: targetScrollTop, behavior: 'smooth' });
         await waitForScrollEnd(container, 400);
       } else if (targetEl instanceof HTMLElement) {
@@ -361,7 +357,6 @@ export function useTabNavigationController(
       scrollContainerRef,
       chatItemRefs,
       aiGroupRefs,
-      stickyOffset,
       ensureGroupVisible,
       setSearchQuery,
       selectSearchMatch,

@@ -199,11 +199,8 @@
   --card-text-lighter: #e4e4e7;
   --card-separator: #3f3f46;
 
-  /* Sticky Context button - transparent glass */
+  /* Chat "Bottom" button - transparent glass */
   --context-btn-bg: rgba(255, 255, 255, 0.08);
-  --context-btn-bg-hover: rgba(255, 255, 255, 0.14);
-  --context-btn-active-bg: rgba(99, 102, 241, 0.45);
-  --context-btn-active-text: #e0e7ff;
 
   /* Skeleton — tinted deep charcoal (2% cool shift) */
   --skeleton-base: #24262c;

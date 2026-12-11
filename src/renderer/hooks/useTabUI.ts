@@ -5,7 +5,7 @@
  * It provides a simple interface for components to access their tab-specific UI state.
  *
  * IMPORTANT: This hook subscribes to `tabUIStates` directly to ensure proper reactivity.
- * Using getter functions (like isContextPanelVisibleForTab) in useMemo doesn't work
+ * Using getter functions (like isAIGroupExpandedForTab) in useMemo doesn't work
  * because the function reference doesn't change when the underlying state changes.
  *
  * Usage:
@@ -41,10 +41,6 @@ interface UseTabUIReturn {
   isSubagentTraceExpanded: (subagentId: string) => boolean;
   toggleSubagentTraceExpansion: (subagentId: string) => void;
   expandSubagentTrace: (subagentId: string) => void;
-  isContextPanelVisible: boolean;
-  setContextPanelVisible: (visible: boolean) => void;
-  selectedContextPhase: number | null;
-  setSelectedContextPhase: (phase: number | null) => void;
   savedScrollTop: number | undefined;
   saveScrollPosition: (scrollTop: number) => void;
   initializeTabUI: () => void;
@@ -81,8 +77,6 @@ export function useTabUI(): UseTabUIReturn {
     expandDisplayItemForTab,
     toggleSubagentTraceExpansionForTab,
     expandSubagentTraceForTab,
-    setContextPanelVisibleForTab,
-    setSelectedContextPhaseForTab,
     saveScrollPositionForTab,
     initTabUIState,
   } = useStore(
@@ -93,8 +87,6 @@ export function useTabUI(): UseTabUIReturn {
       expandDisplayItemForTab: s.expandDisplayItemForTab,
       toggleSubagentTraceExpansionForTab: s.toggleSubagentTraceExpansionForTab,
       expandSubagentTraceForTab: s.expandSubagentTraceForTab,
-      setContextPanelVisibleForTab: s.setContextPanelVisibleForTab,
-      setSelectedContextPhaseForTab: s.setSelectedContextPhaseForTab,
       saveScrollPositionForTab: s.saveScrollPositionForTab,
       initTabUIState: s.initTabUIState,
     }))
@@ -176,28 +168,6 @@ export function useTabUI(): UseTabUIReturn {
     [tabId, expandSubagentTraceForTab]
   );
 
-  // Context panel - derive directly from tabState (reactive!)
-  const isContextPanelVisible = tabState?.showContextPanel ?? false;
-
-  const setContextPanelVisible = useCallback(
-    (visible: boolean): void => {
-      if (!tabId) return;
-      setContextPanelVisibleForTab(tabId, visible);
-    },
-    [tabId, setContextPanelVisibleForTab]
-  );
-
-  // Context phase selection - derive from tabState
-  const selectedContextPhase = tabState?.selectedContextPhase ?? null;
-
-  const setSelectedContextPhase = useCallback(
-    (phase: number | null): void => {
-      if (!tabId) return;
-      setSelectedContextPhaseForTab(tabId, phase);
-    },
-    [tabId, setSelectedContextPhaseForTab]
-  );
-
   // Scroll position - derive from tabState
   const savedScrollTop = tabState?.savedScrollTop;
 
@@ -234,13 +204,7 @@ export function useTabUI(): UseTabUIReturn {
     toggleSubagentTraceExpansion,
     expandSubagentTrace,
 
-    // Context panel
-    isContextPanelVisible,
-    setContextPanelVisible,
-
     // Context phase selection
-    selectedContextPhase,
-    setSelectedContextPhase,
 
     // Scroll position
     savedScrollTop,

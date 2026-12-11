@@ -6,7 +6,6 @@
 import React, { useMemo, useState } from 'react';
 
 import {
-  COLOR_BORDER,
   COLOR_SURFACE,
   COLOR_SURFACE_OVERLAY,
   COLOR_TEXT_MUTED,
@@ -183,7 +182,6 @@ export const SessionContextPanel = ({
       className="flex h-full flex-col"
       style={{
         backgroundColor: COLOR_SURFACE,
-        borderLeft: `1px solid ${COLOR_BORDER}`,
       }}
     >
       <SessionContextHeader
