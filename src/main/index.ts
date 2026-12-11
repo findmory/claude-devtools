@@ -468,7 +468,8 @@ function createWindow(): void {
   // Load the renderer
   if (process.env.NODE_ENV === 'development') {
     void mainWindow.loadURL(`http://localhost:${DEV_SERVER_PORT}`);
-    mainWindow.webContents.openDevTools();
+    // Opt in with OPEN_DEVTOOLS=1; otherwise use View > Toggle Developer Tools (Cmd+Opt+I)
+    if (process.env.OPEN_DEVTOOLS === '1') mainWindow.webContents.openDevTools();
   } else {
     void mainWindow.loadFile(getRendererIndexPath()).catch((error: unknown) => {
       logger.error('Failed to load renderer entry HTML:', error);
