@@ -41,8 +41,6 @@ interface UseTabUIReturn {
   isSubagentTraceExpanded: (subagentId: string) => boolean;
   toggleSubagentTraceExpansion: (subagentId: string) => void;
   expandSubagentTrace: (subagentId: string) => void;
-  selectedContextPhase: number | null;
-  setSelectedContextPhase: (phase: number | null) => void;
   savedScrollTop: number | undefined;
   saveScrollPosition: (scrollTop: number) => void;
   initializeTabUI: () => void;
@@ -79,7 +77,6 @@ export function useTabUI(): UseTabUIReturn {
     expandDisplayItemForTab,
     toggleSubagentTraceExpansionForTab,
     expandSubagentTraceForTab,
-    setSelectedContextPhaseForTab,
     saveScrollPositionForTab,
     initTabUIState,
   } = useStore(
@@ -90,7 +87,6 @@ export function useTabUI(): UseTabUIReturn {
       expandDisplayItemForTab: s.expandDisplayItemForTab,
       toggleSubagentTraceExpansionForTab: s.toggleSubagentTraceExpansionForTab,
       expandSubagentTraceForTab: s.expandSubagentTraceForTab,
-      setSelectedContextPhaseForTab: s.setSelectedContextPhaseForTab,
       saveScrollPositionForTab: s.saveScrollPositionForTab,
       initTabUIState: s.initTabUIState,
     }))
@@ -172,17 +168,6 @@ export function useTabUI(): UseTabUIReturn {
     [tabId, expandSubagentTraceForTab]
   );
 
-  // Context phase selection - derive from tabState
-  const selectedContextPhase = tabState?.selectedContextPhase ?? null;
-
-  const setSelectedContextPhase = useCallback(
-    (phase: number | null): void => {
-      if (!tabId) return;
-      setSelectedContextPhaseForTab(tabId, phase);
-    },
-    [tabId, setSelectedContextPhaseForTab]
-  );
-
   // Scroll position - derive from tabState
   const savedScrollTop = tabState?.savedScrollTop;
 
@@ -220,8 +205,6 @@ export function useTabUI(): UseTabUIReturn {
     expandSubagentTrace,
 
     // Context phase selection
-    selectedContextPhase,
-    setSelectedContextPhase,
 
     // Scroll position
     savedScrollTop,

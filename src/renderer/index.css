@@ -199,11 +199,8 @@
   --card-text-lighter: #e4e4e7;
   --card-separator: #3f3f46;
 
-  /* Sticky Context button - transparent glass */
+  /* Chat "Bottom" button - transparent glass */
   --context-btn-bg: rgba(255, 255, 255, 0.08);
-  --context-btn-bg-hover: rgba(255, 255, 255, 0.14);
-  --context-btn-active-bg: rgba(99, 102, 241, 0.45);
-  --context-btn-active-text: #e0e7ff;
 
   /* Skeleton — tinted deep charcoal (2% cool shift) */
   --skeleton-base: #24262c;
@@ -407,11 +404,8 @@
   --card-text-lighter: #2a2925;
   --card-separator: #d5d3cf;
 
-  /* Sticky Context button - transparent glass */
+  /* Chat "Bottom" button - transparent glass */
   --context-btn-bg: rgba(0, 0, 0, 0.06);
-  --context-btn-bg-hover: rgba(0, 0, 0, 0.1);
-  --context-btn-active-bg: rgba(99, 102, 241, 0.35);
-  --context-btn-active-text: #3730a3;
 
   /* Skeleton — tinted cool gray */
   --skeleton-base: #d6d8de;

@@ -2,8 +2,10 @@
  * RightPanel - Collapsible, resizable column on the right of the window.
  *
  * Stacks foldable sections top to bottom: the file the active session tab
- * opened from a link (if any), then one per plugin pane the active
- * session tab has open (e.g. /git), then the embedded terminal. Unfolded
+ * opened from a link (if any), then the session Context section, then one
+ * per plugin pane the active session tab has open (e.g. /git), then the
+ * embedded terminal. The panel renders only in the desktop app (Electron).
+ * Unfolded
  * sections share the height. The terminal starts a shell in the working
  * directory of the focused pane's active session tab. Hiding the column or
  * folding the terminal keeps it mounted, so a running shell survives.
