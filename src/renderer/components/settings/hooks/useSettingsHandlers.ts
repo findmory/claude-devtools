@@ -7,6 +7,7 @@ import { useCallback, useRef } from 'react';
 
 import { api } from '@renderer/api';
 import { useStore } from '@renderer/store';
+import { DEFAULT_THEME_ID } from '@shared/theme/builtins';
 
 import type { RepositoryDropdownItem } from './useSettingsConfig';
 import type { AppConfig, NotificationTrigger } from '@renderer/types/data';
@@ -29,8 +30,10 @@ interface UseSettingsHandlersProps {
 interface SettingsHandlers {
   // General handlers
   handleGeneralToggle: (key: keyof AppConfig['general'], value: boolean) => void;
-  handleThemeChange: (value: 'dark' | 'light' | 'system') => void;
-  handleDefaultPermissionModeChange: (value: 'settings' | 'default' | 'acceptEdits' | 'plan' | 'auto') => void;
+  handleThemeChange: (themeId: string) => void;
+  handleDefaultPermissionModeChange: (
+    value: 'settings' | 'default' | 'acceptEdits' | 'plan' | 'auto'
+  ) => void;
   handleDefaultTabChange: (value: 'dashboard' | 'last-session') => void;
 
   // Notification handlers
@@ -77,8 +80,8 @@ export function useSettingsHandlers({
   );
 
   const handleThemeChange = useCallback(
-    (value: 'dark' | 'light' | 'system') => {
-      void updateConfig('general', { theme: value });
+    (themeId: string) => {
+      void updateConfig('appearance', { themeId });
     },
     [updateConfig]
   );
@@ -300,13 +303,13 @@ export function useSettingsHandlers({
         general: {
           launchAtLogin: false,
           showDockIcon: true,
-          theme: 'dark',
           defaultTab: 'dashboard',
           claudeRootPath: null,
           autoExpandAIGroups: false,
           useNativeTitleBar: false,
           defaultPermissionMode: 'settings',
         },
+        appearance: { themeId: DEFAULT_THEME_ID },
         display: {
           showTimestamps: true,
           compactMode: false,

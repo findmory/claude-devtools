@@ -36,23 +36,27 @@
     }
 
     /* Light theme splash overrides */
-    :root.light #splash {
+    :root[data-appearance='light'] #splash {
       background: radial-gradient(ellipse 60% 50% at 50% 45%, #fafafa 0%, #e4e4e7 100%);
     }
-    :root.light #splash-text { color: #52525b; }
-    :root.light #splash-noise { opacity: 0.02; }
-    :root.light .splash-logo-bg { fill: #e4e4e7; }
-    :root.light .splash-logo-shape { fill: #52525b; }
+    :root[data-appearance='light'] #splash-text { color: #52525b; }
+    :root[data-appearance='light'] #splash-noise { opacity: 0.02; }
+    :root[data-appearance='light'] .splash-logo-bg { fill: #e4e4e7; }
+    :root[data-appearance='light'] .splash-logo-shape { fill: #52525b; }
   </style>
   <script>
-    // Flash prevention: Apply cached theme before React loads
+    // Flash prevention: apply the cached theme CSS before React loads
     (function() {
       try {
-        var theme = localStorage.getItem('claude-devtools-theme-cache');
-        if (theme === 'light') {
-          document.documentElement.classList.add('light');
+        var cached = JSON.parse(localStorage.getItem('claude-devtools-theme-css') || 'null');
+        if (cached && typeof cached.css === 'string') {
+          var style = document.createElement('style');
+          style.id = 'theme-vars';
+          style.textContent = cached.css;
+          document.head.appendChild(style);
+          document.documentElement.setAttribute('data-appearance', cached.appearance === 'light' ? 'light' : 'dark');
         }
-      } catch(e) {}
+      } catch (e) {}
     })();
   </script>
 </head>

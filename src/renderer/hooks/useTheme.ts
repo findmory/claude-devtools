@@ -1,112 +1,69 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 
+import { DEFAULT_THEME_ID, resolveThemeById } from '@shared/theme/builtins';
+import { buildThemeCss } from '@shared/theme/resolve';
 import { useShallow } from 'zustand/react/shallow';
 
 import { useStore } from '../store';
+import { applyThemeCss } from '../utils/applyTheme';
 
-type Theme = 'dark' | 'light' | 'system';
-type ResolvedTheme = 'dark' | 'light';
+const TRANSITION_MS = 250;
 
-const THEME_CACHE_KEY = 'claude-devtools-theme-cache';
+function useActiveThemeId(): string {
+  return useStore((s) => {
+    const id: unknown = s.appConfig?.appearance?.themeId;
+    return typeof id === 'string' ? id : DEFAULT_THEME_ID;
+  });
+}
 
 /**
- * Hook to manage theme state and application.
- * - Fetches theme preference from config on mount
- * - Listens to system theme changes when set to 'system'
- * - Applies theme class to document root
- * - Caches theme in localStorage for flash prevention
+ * Apply a theme to the document once config has loaded. Returns whether the
+ * `theme-transitioning` class was added (only for switches after the first apply).
+ * Before config loads nothing is written, so the first-paint cache stays intact.
  */
-export function useTheme(): {
-  theme: Theme;
-  resolvedTheme: ResolvedTheme;
-  isDark: boolean;
-  isLight: boolean;
-} {
-  const { appConfig, fetchConfig } = useStore(
-    useShallow((s) => ({
-      appConfig: s.appConfig,
-      fetchConfig: s.fetchConfig,
-    }))
-  );
-  const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>(() => {
-    // Initialize from cache to prevent flash
-    try {
-      const cached = localStorage.getItem(THEME_CACHE_KEY);
-      if (cached === 'light') return 'light';
-    } catch {
-      // localStorage may not be available
-    }
-    return 'dark';
-  });
+export function syncTheme(
+  themeId: string,
+  configLoaded: boolean,
+  hasApplied: boolean,
+  doc: Document = document
+): { applied: boolean; transitioning: boolean } {
+  if (!configLoaded) return { applied: false, transitioning: false };
+  const resolved = resolveThemeById(themeId);
+  if (hasApplied) doc.body.classList.add('theme-transitioning');
+  applyThemeCss(buildThemeCss(resolved), resolved.isDarkBackground, doc);
+  return { applied: true, transitioning: hasApplied };
+}
 
-  // Fetch config on mount if not loaded
+/** Read the active theme. Safe to call anywhere. */
+export function useTheme(): { themeId: string; isDark: boolean } {
+  const themeId = useActiveThemeId();
+  const isDark = useMemo(() => resolveThemeById(themeId).isDarkBackground, [themeId]);
+  return { themeId, isDark };
+}
+
+/** Apply the active theme to the document. Call once, in App. */
+export function useApplyTheme(): void {
+  const { appConfig, fetchConfig } = useStore(
+    useShallow((s) => ({ appConfig: s.appConfig, fetchConfig: s.fetchConfig }))
+  );
+  const themeId = useActiveThemeId();
+
   useEffect(() => {
-    if (!appConfig) {
-      void fetchConfig();
-    }
+    if (!appConfig) void fetchConfig();
   }, [appConfig, fetchConfig]);
 
-  // Get configured theme
-  const configuredTheme: Theme = appConfig?.general?.theme ?? 'dark';
+  const hasAppliedRef = useRef(false);
+  const configLoaded = appConfig !== null;
 
-  // Get system theme preference
-  const getSystemTheme = useCallback((): ResolvedTheme => {
-    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-  }, []);
-
-  // Resolve 'system' theme and listen for changes
   useEffect(() => {
-    const updateTheme = (): void => {
-      const resolved = configuredTheme === 'system' ? getSystemTheme() : configuredTheme;
-      setResolvedTheme(resolved);
-
-      // Cache for flash prevention
-      try {
-        localStorage.setItem(THEME_CACHE_KEY, resolved);
-      } catch {
-        // localStorage may not be available
-      }
-    };
-
-    updateTheme();
-
-    // Listen to system theme changes when in 'system' mode
-    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-    const handleChange = (): void => {
-      if (configuredTheme === 'system') {
-        updateTheme();
-      }
-    };
-
-    mediaQuery.addEventListener('change', handleChange);
-    return () => mediaQuery.removeEventListener('change', handleChange);
-  }, [configuredTheme, getSystemTheme]);
-
-  // Apply theme class to document root with scoped transition
-  useEffect(() => {
-    const root = document.documentElement;
-
-    // Enable transition only during explicit theme toggle
-    document.body.classList.add('theme-transitioning');
-
-    // Remove existing theme classes
-    root.classList.remove('dark', 'light');
-
-    // Add new theme class
-    root.classList.add(resolvedTheme);
-
-    // Remove transition class after animation completes to avoid tracking
-    // transition state on every repaint (perf: macOS Chromium compositor)
-    const timer = setTimeout(() => {
-      document.body.classList.remove('theme-transitioning');
-    }, 250);
+    const result = syncTheme(themeId, configLoaded, hasAppliedRef.current);
+    if (!result.applied) return;
+    hasAppliedRef.current = true;
+    if (!result.transitioning) return;
+    const timer = setTimeout(
+      () => document.body.classList.remove('theme-transitioning'),
+      TRANSITION_MS
+    );
     return () => clearTimeout(timer);
-  }, [resolvedTheme]);
-
-  return {
-    theme: configuredTheme,
-    resolvedTheme,
-    isDark: resolvedTheme === 'dark',
-    isLight: resolvedTheme === 'light',
-  };
+  }, [themeId, configLoaded]);
 }

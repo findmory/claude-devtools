@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { api } from '@renderer/api';
 import { useStore } from '@renderer/store';
+import { DEFAULT_THEME_ID, resolveThemeById } from '@shared/theme/builtins';
 import { useShallow } from 'zustand/react/shallow';
 
 import type { AppConfig } from '@renderer/types/data';
@@ -27,13 +28,13 @@ export interface SafeConfig {
   general: {
     launchAtLogin: boolean;
     showDockIcon: boolean;
-    theme: 'dark' | 'light' | 'system';
     defaultTab: 'dashboard' | 'last-session';
     claudeRootPath: string | null;
     autoExpandAIGroups: boolean;
     useNativeTitleBar: boolean;
     defaultPermissionMode: 'settings' | 'default' | 'acceptEdits' | 'plan' | 'auto';
   };
+  appearance: { themeId: string };
   notifications: {
     enabled: boolean;
     soundEnabled: boolean;
@@ -159,12 +160,14 @@ export function useSettingsConfig(): UseSettingsConfigReturn {
       general: {
         launchAtLogin: displayConfig?.general?.launchAtLogin ?? false,
         showDockIcon: displayConfig?.general?.showDockIcon ?? true,
-        theme: displayConfig?.general?.theme ?? 'dark',
         defaultTab: displayConfig?.general?.defaultTab ?? 'dashboard',
         claudeRootPath: displayConfig?.general?.claudeRootPath ?? null,
         autoExpandAIGroups: displayConfig?.general?.autoExpandAIGroups ?? false,
         useNativeTitleBar: displayConfig?.general?.useNativeTitleBar ?? false,
         defaultPermissionMode: displayConfig?.general?.defaultPermissionMode ?? 'settings',
+      },
+      appearance: {
+        themeId: resolveThemeById(displayConfig?.appearance?.themeId ?? DEFAULT_THEME_ID).id,
       },
       notifications: {
         enabled: displayConfig?.notifications?.enabled ?? true,

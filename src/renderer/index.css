@@ -208,211 +208,6 @@
   --skeleton-base-dim: rgba(36, 38, 44, 0.6);
 }
 
-/* Light theme overrides - Warm neutral palette for eye comfort */
-:root.light {
-  --color-surface: #f9f9f7; /* Warm off-white (not pure white) */
-  --color-surface-raised: #f0efed; /* Warm raised surface, clearly distinct */
-  --color-surface-overlay: #e8e7e4; /* Warm overlay */
-  --color-surface-sidebar: #f1f0ee; /* Warm sidebar, distinct from main */
-  --color-border: #d5d3cf; /* Warm neutral border */
-  --color-border-subtle: #e3e1dd; /* Warm subtle border */
-  --color-border-emphasis: #a8a5a0; /* Warm emphasis border */
-  --color-text: #1c1b19; /* Warm near-black text */
-  --color-text-secondary: #4d4b46; /* Warm secondary text */
-  --color-text-muted: #6d6b65; /* Warm muted text */
-
-  /* Scrollbar colors for light mode */
-  --scrollbar-thumb: rgba(0, 0, 0, 0.15);
-  --scrollbar-thumb-hover: rgba(0, 0, 0, 0.28);
-  --scrollbar-thumb-active: rgba(0, 0, 0, 0.4);
-
-  /* Search highlights - High saturation yellow */
-  --highlight-bg: #facc15;
-  --highlight-bg-inactive: #fef08a;
-  --highlight-text: #1c1917;
-  --highlight-text-inactive: #422006;
-  --highlight-ring: #ca8a04;
-
-  /* User chat bubble - Warm neutral, clearly visible */
-  --chat-user-bg: #eae9e6;
-  --chat-user-text: #5a5955;
-  --chat-user-border: #d5d3cf;
-  --chat-user-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.04);
-
-  /* User bubble inline tags - Warm neutral */
-  --chat-user-tag-bg: rgba(0, 0, 0, 0.05);
-  --chat-user-tag-text: #3a3935;
-  --chat-user-tag-border: rgba(0, 0, 0, 0.08);
-
-  /* Tool items - Warm high contrast */
-  --tool-item-name: #1c1b19;
-  --tool-item-summary: #4d4b46;
-  --tool-item-muted: #6d6b65;
-  --tool-item-hover-bg: #eae9e6;
-
-  /* Item accents - color per item kind (icon color in the chat timeline) */
-  --item-accent-output: #6d6b65;
-  --item-accent-thinking: #7c3aed;
-  --item-accent-bash: #15803d;
-  --item-accent-file: #2563eb;
-  --item-accent-search: #0e7490;
-  --item-accent-web: #be185d;
-  --item-accent-agent: #c2410c;
-  --item-accent-mcp: #0f766e;
-  --item-accent-skill: #a16207;
-  --item-accent-task: #4d7c0f;
-
-  /* Prompt composer accent */
-  --composer-accent: #c15f3c;
-  --composer-accent-text: #ffffff;
-
-  /* System chat bubble */
-  --chat-system-bg: #eae9e6;
-  --chat-system-text: #3a3935;
-
-  /* AI message styling */
-  --chat-ai-border: #d5d3cf;
-  --chat-ai-icon: #6d6b65;
-
-  /* Code blocks - Warm light theme */
-  --code-bg: #f0efed;
-  --code-header-bg: #eae9e6;
-  --code-border: #d5d3cf;
-  --code-line-number: #a8a5a0;
-  --code-filename: #2563eb;
-
-  /* Syntax highlighting - GitHub Light inspired */
-  --syntax-string: #0a3069;
-  --syntax-comment: #6e7781;
-  --syntax-number: #0550ae;
-  --syntax-keyword: #cf222e;
-  --syntax-type: #8250df;
-  --syntax-operator: #24292f;
-  --syntax-function: #8250df;
-
-  /* Inline code - Warm neutral */
-  --inline-code-bg: rgba(0, 0, 0, 0.05);
-  --inline-code-text: #3a3935;
-
-  /* Diff viewer - Light mode */
-  --diff-added-bg: rgba(34, 197, 94, 0.1);
-  --diff-added-text: #166534;
-  --diff-added-border: #22c55e;
-  --diff-removed-bg: rgba(239, 68, 68, 0.1);
-  --diff-removed-text: #991b1b;
-  --diff-removed-border: #ef4444;
-
-  /* Markdown prose - Warm tones */
-  --prose-heading: #1c1b19;
-  --prose-body: #2a2925;
-  --prose-muted: #6d6b65;
-  --prose-link: #2563eb;
-  --prose-code-bg: rgba(154, 103, 0, 0.08); /* Inline `code` in responses: amber */
-  --prose-code-text: #8a5a00;
-  --prose-code-border: rgba(154, 103, 0, 0.22);
-  --prose-pre-bg: #f0efed;
-  --prose-pre-text: #1c1b19;
-  --prose-pre-border: #d5d3cf;
-  --prose-blockquote-border: #d5d3cf;
-  --prose-table-border: #e3e1dd;
-  --prose-table-header-bg: #eae9e6;
-
-  /* Thinking blocks - Warm purple */
-  --thinking-bg: #f9f5fe;
-  --thinking-border: #d8b4fe;
-  --thinking-text: #6b21a8;
-  --thinking-text-muted: #7c3aed;
-  --thinking-content-border: #e9d5ff;
-  --thinking-content-text: #581c87;
-
-  /* Tool call blocks - Warm amber */
-  --tool-call-bg: #fefbf0;
-  --tool-call-border: #f0d070;
-  --tool-call-text: #92400e;
-  --tool-call-code-bg: #fdf3d0;
-  --tool-call-content-border: #f0d888;
-
-  /* Tool result blocks */
-  --tool-result-success-bg: #f0fdf4;
-  --tool-result-success-border: #86efac;
-  --tool-result-success-text: #166534;
-  --tool-result-error-bg: #fef2f2;
-  --tool-result-error-border: #fca5a5;
-  --tool-result-error-text: #991b1b;
-
-  /* Output blocks */
-  --output-bg: #f0efed;
-  --output-border: #d5d3cf;
-  --output-text: #2a2925;
-  --output-content-border: #d5d3cf;
-
-  /* Badges - High contrast */
-  --badge-error-bg: #dc2626;
-  --badge-error-text: #ffffff;
-  --badge-warning-bg: #d97706;
-  --badge-warning-text: #ffffff;
-  --badge-success-bg: #16a34a;
-  --badge-success-text: #ffffff;
-  --badge-info-bg: #2563eb;
-  --badge-info-text: #ffffff;
-  --badge-neutral-bg: #e3e1dd;
-  --badge-neutral-text: #3a3935;
-
-  /* Language/tag badges - Warm neutral */
-  --tag-bg: #eae9e6;
-  --tag-text: #4d4b46;
-  --tag-border: #d5d3cf;
-
-  /* Highlighted text (skills, paths) - Warm neutral */
-  --skill-highlight-bg: rgba(0, 0, 0, 0.05);
-  --skill-highlight-text: #3a3935;
-  --path-highlight-bg: rgba(0, 0, 0, 0.05);
-  --path-highlight-text: #3a3935;
-
-  /* Interruption badge */
-  --interruption-bg: #fef2f2;
-  --interruption-border: #f87171;
-  --interruption-text: #b91c1c;
-
-  /* Warning/Amber colors (for interruption banner) */
-  --warning-bg: #fef3c7;
-  --warning-border: #f59e0b;
-  --warning-text: #b45309;
-
-  /* Plan exit/Green colors (for ExitPlanMode) */
-  --plan-exit-bg: #f0fdf4;
-  --plan-exit-header-bg: #dcfce7;
-  --plan-exit-border: #86efac;
-  --plan-exit-text: #15803d;
-
-  /* Error highlight (pulsing) */
-  --error-highlight-ring: #dc2626;
-  --error-highlight-bg: rgba(220, 38, 38, 0.15);
-
-  /* Keyboard hints */
-  --kbd-bg: #eae9e6;
-  --kbd-border: #a8a5a0;
-  --kbd-text: #3a3935;
-
-  /* Subagent/Card styling - Warm light mode */
-  --card-bg: #f9f9f7;
-  --card-border: #d5d3cf;
-  --card-header-bg: #f0efed;
-  --card-header-hover: #eae9e6;
-  --card-icon-muted: #a8a5a0;
-  --card-text-light: #3a3935;
-  --card-text-lighter: #2a2925;
-  --card-separator: #d5d3cf;
-
-  /* Chat "Bottom" button - transparent glass */
-  --context-btn-bg: rgba(0, 0, 0, 0.06);
-
-  /* Skeleton — tinted cool gray */
-  --skeleton-base: #d6d8de;
-  --skeleton-base-light: #cdd0d7;
-  --skeleton-base-dim: rgba(205, 208, 215, 0.6);
-}
-
 * {
   margin: 0;
   padding: 0;
@@ -430,7 +225,7 @@ body {
 }
 
 /* Theme transition — scoped to explicit toggle to avoid tracking transition state
-   on every repaint. Applied by useTheme hook when toggling light/dark. */
+   on every repaint. Applied by useApplyTheme when the theme changes. */
 body.theme-transitioning {
   transition:
     background-color 0.2s ease,
@@ -538,7 +333,7 @@ body.theme-transitioning {
   animation: shimmer 1.2s ease-in-out infinite;
 }
 
-:root.light .skeleton-card::after {
+:root[data-appearance='light'] .skeleton-card::after {
   background: linear-gradient(
     90deg,
     transparent 0%,
@@ -572,7 +367,7 @@ body.theme-transitioning {
   animation: shimmer 1.2s ease-in-out infinite;
 }
 
-:root.light .skeleton-shimmer::after {
+:root[data-appearance='light'] .skeleton-shimmer::after {
   background: linear-gradient(
     90deg,
     transparent 0%,

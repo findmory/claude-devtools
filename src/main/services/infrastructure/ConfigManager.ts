@@ -179,7 +179,6 @@ export interface NotificationTrigger {
 export interface GeneralConfig {
   launchAtLogin: boolean;
   showDockIcon: boolean;
-  theme: 'dark' | 'light' | 'system';
   defaultTab: 'dashboard' | 'last-session';
   claudeRootPath: string | null;
   autoExpandAIGroups: boolean;
@@ -224,9 +223,15 @@ export interface HttpServerConfig {
   port: number;
 }
 
+export interface AppearanceConfig {
+  /** Id of the active theme (built-in or custom) */
+  themeId: string;
+}
+
 export interface AppConfig {
   notifications: NotificationConfig;
   general: GeneralConfig;
+  appearance: AppearanceConfig;
   display: DisplayConfig;
   sessions: SessionsConfig;
   ssh: SshPersistConfig;
@@ -259,12 +264,14 @@ const DEFAULT_CONFIG: AppConfig = {
   general: {
     launchAtLogin: false,
     showDockIcon: true,
-    theme: 'system',
     defaultTab: 'dashboard',
     claudeRootPath: null,
     autoExpandAIGroups: false,
     useNativeTitleBar: false,
     defaultPermissionMode: 'settings',
+  },
+  appearance: {
+    themeId: 'default-dark',
   },
   display: {
     showTimestamps: true,
@@ -456,6 +463,7 @@ export class ConfigManager {
       ...(loaded.general ?? {}),
     };
     mergedGeneral.claudeRootPath = normalizeConfiguredClaudeRootPath(mergedGeneral.claudeRootPath);
+    delete (mergedGeneral as unknown as Record<string, unknown>).theme;
 
     // Merge triggers: preserve existing triggers, add missing builtin ones
     const mergedTriggers = TriggerManager.mergeTriggers(loadedTriggers, DEFAULT_TRIGGERS);
@@ -467,6 +475,7 @@ export class ConfigManager {
         triggers: mergedTriggers,
       },
       general: mergedGeneral,
+      appearance: { ...DEFAULT_CONFIG.appearance, ...(loaded.appearance ?? {}) },
       display: {
         ...DEFAULT_CONFIG.display,
         ...(loaded.display ?? {}),
