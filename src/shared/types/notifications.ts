@@ -256,8 +256,6 @@ export interface AppConfig {
     launchAtLogin: boolean;
     /** Whether to show icon in dock (macOS) */
     showDockIcon: boolean;
-    /** Application theme */
-    theme: 'dark' | 'light' | 'system';
     /** Default tab to show on app launch */
     defaultTab: 'dashboard' | 'last-session';
     /** Optional custom Claude root folder (auto-detected when null) */
@@ -268,6 +266,11 @@ export interface AppConfig {
     useNativeTitleBar: boolean;
     /** Mode new Claude processes start in. 'settings' follows Claude Code's permissions.defaultMode. */
     defaultPermissionMode?: 'settings' | 'default' | 'acceptEdits' | 'plan' | 'auto';
+  };
+  /** Appearance settings */
+  appearance?: {
+    /** Id of the active theme (built-in or custom) */
+    themeId: string;
   };
   /** Display and UI settings */
   display: {

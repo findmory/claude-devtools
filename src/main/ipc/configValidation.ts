@@ -31,6 +31,7 @@ interface ValidationFailure {
 export type ConfigUpdateValidationResult =
   | ValidationSuccess<'notifications'>
   | ValidationSuccess<'general'>
+  | ValidationSuccess<'appearance'>
   | ValidationSuccess<'display'>
   | ValidationSuccess<'httpServer'>
   | ValidationSuccess<'ssh'>
@@ -39,6 +40,7 @@ export type ConfigUpdateValidationResult =
 const VALID_SECTIONS = new Set<ConfigSection>([
   'notifications',
   'general',
+  'appearance',
   'display',
   'httpServer',
   'ssh',
@@ -200,6 +202,30 @@ const DEFAULT_PERMISSION_MODES: ReadonlySet<string> = new Set([
   'auto',
 ]);
 
+const THEME_ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
+
+function validateAppearanceSection(
+  data: unknown
+): ValidationSuccess<'appearance'> | ValidationFailure {
+  if (!isPlainObject(data)) {
+    return { valid: false, error: 'appearance update must be an object' };
+  }
+  const result: Partial<AppConfig['appearance']> = {};
+  for (const [key, value] of Object.entries(data)) {
+    switch (key) {
+      case 'themeId':
+        if (typeof value !== 'string' || !THEME_ID_RE.test(value)) {
+          return { valid: false, error: 'appearance.themeId must be a lowercase id (a-z, 0-9, -)' };
+        }
+        result.themeId = value;
+        break;
+      default:
+        return { valid: false, error: `Unsupported appearance key: ${key}` };
+    }
+  }
+  return { valid: true, section: 'appearance', data: result };
+}
+
 function validateGeneralSection(data: unknown): ValidationSuccess<'general'> | ValidationFailure {
   if (!isPlainObject(data)) {
     return { valid: false, error: 'general update must be an object' };
@@ -208,7 +234,6 @@ function validateGeneralSection(data: unknown): ValidationSuccess<'general'> | V
   const allowedKeys: (keyof GeneralConfig)[] = [
     'launchAtLogin',
     'showDockIcon',
-    'theme',
     'defaultTab',
     'claudeRootPath',
     'autoExpandAIGroups',
@@ -235,12 +260,6 @@ function validateGeneralSection(data: unknown): ValidationSuccess<'general'> | V
           return { valid: false, error: `general.${key} must be a boolean` };
         }
         result.showDockIcon = value;
-        break;
-      case 'theme':
-        if (value !== 'dark' && value !== 'light' && value !== 'system') {
-          return { valid: false, error: 'general.theme must be one of: dark, light, system' };
-        }
-        result.theme = value;
         break;
       case 'defaultPermissionMode':
         if (!DEFAULT_PERMISSION_MODES.has(value as string)) {
@@ -478,7 +497,7 @@ export function validateConfigUpdatePayload(
   if (typeof section !== 'string' || !VALID_SECTIONS.has(section as ConfigSection)) {
     return {
       valid: false,
-      error: 'Section must be one of: notifications, general, display, httpServer, ssh',
+      error: 'Section must be one of: notifications, general, appearance, display, httpServer, ssh',
     };
   }
 
@@ -487,6 +506,8 @@ export function validateConfigUpdatePayload(
       return validateNotificationsSection(data);
     case 'general':
       return validateGeneralSection(data);
+    case 'appearance':
+      return validateAppearanceSection(data);
     case 'display':
       return validateDisplaySection(data);
     case 'httpServer':

@@ -5,19 +5,35 @@ import { validateConfigUpdatePayload } from '../../../src/main/ipc/configValidat
 
 describe('configValidation', () => {
   it('accepts valid general updates', () => {
-    const result = validateConfigUpdatePayload('general', {
-      theme: 'system',
-      launchAtLogin: true,
-    });
+    const result = validateConfigUpdatePayload('general', { launchAtLogin: true });
 
     expect(result.valid).toBe(true);
     if (result.valid) {
       expect(result.section).toBe('general');
-      expect(result.data).toEqual({
-        theme: 'system',
-        launchAtLogin: true,
-      });
+      expect(result.data).toEqual({ launchAtLogin: true });
     }
+  });
+
+  it('rejects the removed general.theme key', () => {
+    const result = validateConfigUpdatePayload('general', { theme: 'dark' });
+    expect(result.valid).toBe(false);
+  });
+
+  it('accepts appearance.themeId', () => {
+    const result = validateConfigUpdatePayload('appearance', { themeId: 'dracula-classic' });
+    expect(result).toEqual({
+      valid: true,
+      section: 'appearance',
+      data: { themeId: 'dracula-classic' },
+    });
+  });
+
+  it('rejects bad appearance updates', () => {
+    expect(validateConfigUpdatePayload('appearance', { themeId: '' }).valid).toBe(false);
+    expect(validateConfigUpdatePayload('appearance', { themeId: 'Bad Id' }).valid).toBe(false);
+    expect(validateConfigUpdatePayload('appearance', { themeId: 3 }).valid).toBe(false);
+    expect(validateConfigUpdatePayload('appearance', { other: 'x' }).valid).toBe(false);
+    expect(validateConfigUpdatePayload('appearance', null).valid).toBe(false);
   });
 
   it('accepts general.autoExpandAIGroups boolean toggle', () => {

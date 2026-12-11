@@ -30,7 +30,9 @@ interface SettingsHandlers {
   // General handlers
   handleGeneralToggle: (key: keyof AppConfig['general'], value: boolean) => void;
   handleThemeChange: (value: 'dark' | 'light' | 'system') => void;
-  handleDefaultPermissionModeChange: (value: 'settings' | 'default' | 'acceptEdits' | 'plan' | 'auto') => void;
+  handleDefaultPermissionModeChange: (
+    value: 'settings' | 'default' | 'acceptEdits' | 'plan' | 'auto'
+  ) => void;
   handleDefaultTabChange: (value: 'dashboard' | 'last-session') => void;
 
   // Notification handlers
@@ -300,13 +302,13 @@ export function useSettingsHandlers({
         general: {
           launchAtLogin: false,
           showDockIcon: true,
-          theme: 'dark',
           defaultTab: 'dashboard',
           claudeRootPath: null,
           autoExpandAIGroups: false,
           useNativeTitleBar: false,
           defaultPermissionMode: 'settings',
         },
+        appearance: { themeId: 'default-dark' },
         display: {
           showTimestamps: true,
           compactMode: false,
