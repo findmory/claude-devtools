@@ -78,7 +78,7 @@ The token count next to each AI group has an info icon. Hovering shows the stand
 
 ### Session Context Panel
 
-A dedicated panel (toggle via the context badge or header button) that shows the full session-wide view:
+A Context section in the right panel (`src/renderer/components/layout/ContextSection.tsx`, opened by `/context`) that shows the full session-wide view:
 
 - All tracked injections grouped by category
 - Token estimates per injection

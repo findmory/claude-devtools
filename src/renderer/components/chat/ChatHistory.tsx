@@ -39,7 +39,7 @@ export const ChatHistory = ({ tabId }: ChatHistoryProps): JSX.Element => {
   const VIRTUALIZATION_THRESHOLD = 30;
   const ESTIMATED_CHAT_ITEM_HEIGHT = 260;
 
-  // Per-tab UI state (context panel, scroll position, expansion) from useTabUI
+  // Per-tab UI state (scroll position, expansion) from useTabUI
   const { saveScrollPosition, expandAIGroup, expandSubagentTrace } = useTabUI();
 
   // Global store subscriptions (shared data)

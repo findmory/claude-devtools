@@ -330,7 +330,6 @@ describe('tabUISlice', () => {
       expect(store.getState().isAIGroupExpandedForTab(tab2Id, 'group-1')).toBe(false);
       expect(store.getState().isAIGroupExpandedForTab(tab2Id, 'group-2')).toBe(true);
 
-
       expect(store.getState().getScrollPositionForTab(tab1Id)).toBe(100);
       expect(store.getState().getScrollPositionForTab(tab2Id)).toBe(500);
     });
