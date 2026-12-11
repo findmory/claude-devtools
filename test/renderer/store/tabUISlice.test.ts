@@ -389,4 +389,40 @@ describe('tabUISlice', () => {
       expect(store.getState().isAIGroupExpandedForTab('lazy-tab', 'group-1')).toBe(true);
     });
   });
+
+  describe('Context navigation requests', () => {
+    it('stores a request with a fresh id each time', () => {
+      store.getState().requestContextNavigation('tab-1', { kind: 'turn', turnIndex: 3 });
+      const first = store.getState().tabUIStates.get('tab-1')?.contextNavRequest;
+      expect(first).toMatchObject({ kind: 'turn', turnIndex: 3 });
+      expect(typeof first?.id).toBe('string');
+
+      store.getState().requestContextNavigation('tab-1', { kind: 'turn', turnIndex: 3 });
+      const second = store.getState().tabUIStates.get('tab-1')?.contextNavRequest;
+      expect(second?.id).not.toBe(first?.id);
+    });
+
+    it('consumes only a matching id', () => {
+      store.getState().requestContextNavigation('tab-1', {
+        kind: 'tool',
+        turnIndex: 1,
+        toolUseId: 'tu-1',
+      });
+      const id = store.getState().tabUIStates.get('tab-1')?.contextNavRequest?.id ?? '';
+
+      store.getState().consumeContextNavRequest('tab-1', 'other');
+      expect(store.getState().tabUIStates.get('tab-1')?.contextNavRequest?.id).toBe(id);
+
+      store.getState().consumeContextNavRequest('tab-1', id);
+      expect(store.getState().tabUIStates.get('tab-1')?.contextNavRequest).toBeUndefined();
+    });
+
+    it('keeps requests per tab and drops them on cleanup', () => {
+      store.getState().requestContextNavigation('tab-1', { kind: 'userGroup', turnIndex: 2 });
+      expect(store.getState().tabUIStates.get('tab-2')?.contextNavRequest).toBeUndefined();
+
+      store.getState().cleanupTabUIState('tab-1');
+      expect(store.getState().tabUIStates.get('tab-1')).toBeUndefined();
+    });
+  });
 });
