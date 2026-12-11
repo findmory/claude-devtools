@@ -1891,3 +1891,36 @@ Report which of the seven checks passed. Include a screenshot of each default th
 - `RightPanel.tsx:141` (`right`)
 
 Region resolution re-derives roles per region and emits only differing variables. Tailwind `fontSize` scale is redefined with `var(--font-scale, 1)`, plus per-region font and scale. The hard-coded color cleanup (about 80 spots) comes last.
+
+---
+
+## Carry-over from Plan 1 execution (12-11-2026)
+
+Decisions made while executing, and follow-ups the reviews assigned to later plans.
+
+**Deviations from the plan code above**
+- Task 8: `useApplyTheme` applies nothing until config loads, and the first apply has no transition. The plan's code clobbered the first-paint cache.
+- Task 9: both built-ins set `ansi.*` role overrides to xterm's default palette, so the terminal looks as it did before.
+- Final review: `resolveTheme` drops unsafe pins via `isSafePin` and returns `warnings`. `isDarkBackground` comes from the final `--color-surface`.
+
+**Before Plan 2 (decide with the user)**
+- Role vocabulary differs from the spec: no `selection`, `search.highlight`, `search.highlightActive` or `diff.*` background roles; extra `highlight`, `code.bg`, `card.bg`, `user.*`, `composer.accent`; `link` derives from blue, but the spec says cyan. Freeze names before themes are saved to disk, since the importer table maps onto the spec names.
+- Palette slots `selection` and `currentLine` feed nothing yet.
+
+**Plan 2**
+- `schema.ts` should harden `parseColor` (arity), reject pin values with unbalanced quotes or parens, and warn on unknown role keys. Surface `ResolvedTheme.warnings`.
+- Export the theme id regex from `src/shared/theme/` and use it in both ThemeStore and `configValidation`.
+- Add tests for palette fallbacks (cyan->blue, pink->purple, orange<-given yellow, currentLine<-given selection).
+- Splash colors should come from the cache. Mermaid `isDark` is resolved per instance and should come from the store or `data-appearance`.
+- Version the first-paint cache.
+
+**Plan 3**
+- Default Dark pins 129 of 146 vars, so palette edits barely move a copy. Duplicate should offer "Follow palette" (unpinned, default) or "Exact copy", plus "Unpin all". Tune derivation to shrink the pin set, and track the count printed by `generate-default-pins.ts`.
+- Add role cycle and self-reference tests. Restore compile-time exhaustiveness of role defaults.
+- The typography CSS must join the first-paint cache.
+- `mergeWithDefaults` should validate `appearance` and test the stale `general.theme` drop.
+
+**Plan 4**
+- Split `resolveTheme` into a reusable `resolveVars`. Find the variables an override feeds directly by diffing results with and without the override, unpinned; `CSS_VARS` has no dependency graph.
+- Bump `data-theme-rev` whenever region CSS changes; the terminal only observes the rev.
+- Main could pick `BrowserWindow` `backgroundColor` from the theme.
