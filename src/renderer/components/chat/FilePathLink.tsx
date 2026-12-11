@@ -48,6 +48,8 @@ export const FilePathLink = ({
       title={line ? `${target}:${line}` : target}
       className="cursor-pointer no-underline hover:underline"
       style={{ color: 'var(--prose-link)' }}
+      draggable={false}
+      onAuxClick={(e) => e.preventDefault()}
       onClick={(e) => {
         e.preventDefault();
         e.stopPropagation();

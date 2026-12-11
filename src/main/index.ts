@@ -23,6 +23,7 @@ import { totalmem } from 'os';
 import { join } from 'path';
 
 import { initializeIpcHandlers, removeIpcHandlers } from './ipc/handlers';
+import { attachNavigationGuards } from './utils/navigationGuard';
 import { getProjectsBasePath, getTodosBasePath } from './utils/pathDecoder';
 
 // Dynamic renderer heap limit — proportional to system RAM so low-end devices
@@ -460,6 +461,9 @@ function createWindow(): void {
     ...(isMac && { trafficLightPosition: getTrafficLightPositionForZoom(1) }),
     title: 'claude-devtools',
   });
+
+  // Keep the window on the app page and deny new windows from links or drops
+  attachNavigationGuards(mainWindow.webContents, () => mainWindow?.webContents.getURL() ?? '');
 
   // Load the renderer
   if (process.env.NODE_ENV === 'development') {
