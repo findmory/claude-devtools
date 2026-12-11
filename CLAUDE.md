@@ -76,7 +76,7 @@ Tracks what consumes tokens in Claude's context window across 6 categories (disc
 - **Types**: `src/renderer/types/contextInjection.ts` — `ContextInjection` union, `ContextStats`, `TokensByCategory`
 - **Tracker**: `src/renderer/utils/contextTracker.ts` — `computeContextStats()`, `processSessionContextWithPhases()`
 - **Context Phases**: Compaction events reset accumulated injections, tracked via `ContextPhaseInfo`
-- **Display surfaces**: `ContextBadge` (per-turn popover), `TokenUsageDisplay` (hover breakdown), `SessionContextPanel` (full panel)
+- **Display surfaces**: `ContextBadge` (per-turn popover), `TokenUsageDisplay` (hover breakdown), `SessionContextPanel` (full panel, shown in the right panel's Context section via `ContextSection`)
 
 ## Error Handling
 - Main: try/catch, console.error, return safe defaults

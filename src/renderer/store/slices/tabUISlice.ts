@@ -6,7 +6,6 @@
  * - AI group expansion (collapsed/expanded)
  * - Display item expansion within AI groups
  * - Subagent trace expansion
- * - Context panel visibility
  * - Scroll position
  *
  * The state is keyed by tabId, so opening the same session in two tabs gives each
@@ -44,9 +43,6 @@ export interface TabUIState {
   /** Which subagent traces are manually expanded (by subagentId) */
   expandedSubagentTraceIds: Set<string>;
 
-  /** Whether the context panel is visible */
-  showContextPanel: boolean;
-
   /** Selected context phase for filtering (null = current/latest phase) */
   selectedContextPhase: number | null;
 
@@ -65,7 +61,6 @@ function createDefaultTabUIState(): TabUIState {
     expandedAIGroupIds: new Set(),
     expandedDisplayItemIds: new Map(),
     expandedSubagentTraceIds: new Set(),
-    showContextPanel: false,
     selectedContextPhase: null,
     savedScrollTop: undefined,
   };
@@ -114,12 +109,6 @@ export interface TabUISlice {
   expandSubagentTraceForTab: (tabId: string, subagentId: string) => void;
   /** Check if subagent trace is expanded for a specific tab */
   isSubagentTraceExpandedForTab: (tabId: string, subagentId: string) => boolean;
-
-  // Context panel (per-tab)
-  /** Set context panel visibility for a specific tab */
-  setContextPanelVisibleForTab: (tabId: string, visible: boolean) => void;
-  /** Get context panel visibility for a specific tab */
-  isContextPanelVisibleForTab: (tabId: string) => boolean;
 
   // Context phase selection (per-tab)
   /** Set the selected context phase for a specific tab */
@@ -293,24 +282,6 @@ export const createTabUISlice: StateCreator<AppState, [], [], TabUISlice> = (set
   isSubagentTraceExpandedForTab: (tabId: string, subagentId: string) => {
     const tabState = get().tabUIStates.get(tabId);
     return tabState?.expandedSubagentTraceIds.has(subagentId) ?? false;
-  },
-
-  // ==========================================================================
-  // Context Panel
-  // ==========================================================================
-
-  setContextPanelVisibleForTab: (tabId: string, visible: boolean) => {
-    const state = get();
-    const newMap = new Map(state.tabUIStates);
-    const tabState = newMap.get(tabId) ?? createDefaultTabUIState();
-
-    newMap.set(tabId, { ...tabState, showContextPanel: visible });
-    set({ tabUIStates: newMap });
-  },
-
-  isContextPanelVisibleForTab: (tabId: string) => {
-    const tabState = get().tabUIStates.get(tabId);
-    return tabState?.showContextPanel ?? false;
   },
 
   // ==========================================================================
