@@ -594,6 +594,25 @@ export interface AgentAPI {
 }
 
 // =============================================================================
+// File Viewer API (files Claude mentions, shown in the right pane)
+// =============================================================================
+
+export type FileViewKind = 'markdown' | 'text';
+
+export interface FileViewability {
+  viewable: boolean;
+  /** Absolute path after ~ expansion and resolving against the project root */
+  resolvedPath?: string;
+  kind?: FileViewKind;
+}
+
+export type FileReadFailure = 'missing' | 'too-large' | 'binary' | 'denied';
+
+export type ReadTextFileResult =
+  | { ok: true; content: string; kind: FileViewKind; size: number; mtimeMs: number }
+  | { ok: false; reason: FileReadFailure };
+
+// =============================================================================
 // Main Electron API
 // =============================================================================
 
