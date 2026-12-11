@@ -460,11 +460,14 @@ export const createSessionSlice: StateCreator<AppState, [], [], SessionSlice> = 
     }
 
     const state = get();
+    const agentSessions = { ...state.agentSessions };
+    delete agentSessions[sessionId];
     set({
       sessions: state.sessions.filter((s) => s.id !== sessionId),
       pinnedSessionIds: state.pinnedSessionIds.filter((id) => id !== sessionId),
       hiddenSessionIds: state.hiddenSessionIds.filter((id) => id !== sessionId),
       sidebarSelectedSessionIds: state.sidebarSelectedSessionIds.filter((id) => id !== sessionId),
+      agentSessions,
       ...(state.selectedSessionId === sessionId ? { selectedSessionId: null } : {}),
     });
     get()._sessionCache.delete(projectId);

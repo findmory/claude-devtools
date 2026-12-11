@@ -271,6 +271,47 @@ describe('AgentSessionManager', () => {
     expect(manager.getStatus(SESSION).error).toMatch(/error_max_turns/);
   });
 
+  it('stays running while the CLI reports more queued turns', async () => {
+    await manager.sendPrompt(SESSION, CWD, { text: 'one' });
+    await manager.sendPrompt(SESSION, CWD, { text: 'steer' });
+    fake.calls[0].push({ type: 'result', subtype: 'success', queued_turn_count: 1 });
+    await flush();
+    expect(manager.getStatus(SESSION).state).toBe('running');
+
+    fake.calls[0].push({ type: 'result', subtype: 'success', queued_turn_count: 0 });
+    await flush();
+    expect(manager.getStatus(SESSION).state).toBe('idle');
+  });
+
+  it('goes idle on an interrupted result even when more turns are queued', async () => {
+    await manager.sendPrompt(SESSION, CWD, { text: 'one' });
+    await manager.interrupt(SESSION);
+    fake.calls[0].push({ type: 'result', subtype: 'error_during_execution', queued_turn_count: 2 });
+    await flush();
+    expect(manager.getStatus(SESSION)).toMatchObject({ state: 'idle', error: undefined });
+  });
+
+  it('goes idle on a failed result even when more turns are queued', async () => {
+    await manager.sendPrompt(SESSION, CWD, { text: 'one' });
+    fake.calls[0].push({ type: 'result', subtype: 'error_max_turns', queued_turn_count: 2 });
+    await flush();
+    expect(manager.getStatus(SESSION).state).toBe('idle');
+    expect(manager.getStatus(SESSION).error).toMatch(/error_max_turns/);
+  });
+
+  it('ignores an interrupt that arrives while idle', async () => {
+    await manager.sendPrompt(SESSION, CWD, { text: 'one' });
+    fake.calls[0].push({ type: 'result', subtype: 'success' });
+    await flush();
+    expect(manager.getStatus(SESSION).state).toBe('idle');
+
+    await manager.interrupt(SESSION);
+    await manager.sendPrompt(SESSION, CWD, { text: 'two' });
+    fake.calls[0].push({ type: 'result', subtype: 'error_max_turns' });
+    await flush();
+    expect(manager.getStatus(SESSION).error).toMatch(/error_max_turns/);
+  });
+
   it('does not report an interrupt as an error', async () => {
     await manager.sendPrompt(SESSION, CWD, { text: 'long task' });
     await manager.interrupt(SESSION);
