@@ -39,5 +39,6 @@ export function getFullResetState(): Partial<AppState> {
     visibleAIGroupId: null,
     selectedAIGroup: null,
     sessionClaudeMdStats: null,
+    openFilesByTab: {},
   };
 }
