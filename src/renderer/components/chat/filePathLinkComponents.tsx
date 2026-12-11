@@ -15,6 +15,9 @@ import { FilePathLink } from './FilePathLink';
 
 import type { Components } from 'react-markdown';
 
+/** True below any anchor, so inline code in a link never becomes a nested link */
+const InsideAnchorContext = React.createContext(false);
+
 const URL_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 
 interface HastLike {
@@ -27,6 +30,26 @@ function soleText(node: HastLike | undefined): string | null {
   const only = node?.children?.length === 1 ? node.children[0] : undefined;
   return only?.type === 'text' && typeof only.value === 'string' ? only.value : null;
 }
+
+const InlineCode = ({
+  BaseCode,
+  props,
+  path,
+  line,
+}: Readonly<{
+  BaseCode: React.ElementType;
+  props: object;
+  path: string;
+  line?: number;
+}>): React.JSX.Element => {
+  const insideAnchor = React.useContext(InsideAnchorContext);
+  if (insideAnchor) return <BaseCode {...props} />;
+  return (
+    <FilePathLink path={path} line={line}>
+      <BaseCode {...props} />
+    </FilePathLink>
+  );
+};
 
 export function withFilePathLinks(base: Components): Components {
   const BaseAnchor = (base.a ?? 'a') as React.ElementType;
@@ -42,7 +65,7 @@ export function withFilePathLinks(base: Components): Components {
         const markedLine = node?.properties?.[FILE_LINE_PROPERTY];
         return (
           <FilePathLink path={markedPath} line={typeof markedLine === 'number' ? markedLine : undefined}>
-            {props.children}
+            <InsideAnchorContext.Provider value>{props.children}</InsideAnchorContext.Provider>
           </FilePathLink>
         );
       }
@@ -57,13 +80,17 @@ export function withFilePathLinks(base: Components): Components {
               line={candidate.line}
               renderFallback={(children) => <BaseAnchor {...props}>{children}</BaseAnchor>}
             >
-              {props.children}
+              <InsideAnchorContext.Provider value>{props.children}</InsideAnchorContext.Provider>
             </FilePathLink>
           );
         }
       }
 
-      return <BaseAnchor {...props} />;
+      return (
+        <BaseAnchor {...props}>
+          <InsideAnchorContext.Provider value>{props.children}</InsideAnchorContext.Provider>
+        </BaseAnchor>
+      );
     },
 
     code: (props) => {
@@ -71,11 +98,7 @@ export function withFilePathLinks(base: Components): Components {
       const isInline = !props.className?.includes('language-') && text !== null && !text.includes('\n');
       const candidate = isInline && text ? parseWholePathCandidate(text) : null;
       if (!candidate) return <BaseCode {...props} />;
-      return (
-        <FilePathLink path={candidate.path} line={candidate.line}>
-          <BaseCode {...props} />
-        </FilePathLink>
-      );
+      return <InlineCode BaseCode={BaseCode} props={props} path={candidate.path} line={candidate.line} />;
     },
   };
 }

@@ -51,8 +51,10 @@ const CASES = [
 ];
 
 describe('withFilePathLinks', () => {
+  const initialContextId = useStore.getState().activeContextId;
   afterEach(() => {
     viewability.current = undefined;
+    useStore.setState({ activeContextId: initialContextId });
   });
 
   it.each(CASES)('renders exactly as today while unconfirmed: %s', (markdown) => {
@@ -70,6 +72,50 @@ describe('withFilePathLinks', () => {
     const ctx = createSearchContext('scratchpad', 'i', matches, 0);
     const html = render(markdown, withFilePathLinks(createMarkdownComponents(ctx)), true, 'tab-1');
     expect(html.match(/data-search-match-index="0"/g)).toHaveLength(1);
+  });
+
+  it('keeps search highlights inside a confirmed link', () => {
+    viewability.current = CONFIRMED;
+    useStore.setState({ activeContextId: 'local' });
+    const matches = [
+      { itemId: 'i', itemType: 'ai' as const, matchIndexInItem: 0, globalIndex: 0 },
+    ];
+    const ctx = createSearchContext('claude', 'i', matches, 0);
+    const html = render(
+      'The draft is in /tmp/claude-1/x.md now.',
+      withFilePathLinks(createMarkdownComponents(ctx)),
+      true,
+      'tab-1'
+    );
+    expect(html).toMatch(
+      /<a href="\/tmp\/claude-1\/x\.md"[^>]*>[^<]*<mark[^>]*data-search-match-index="0"/
+    );
+  });
+
+  it('does not nest a link inside a markdown link to a file', () => {
+    viewability.current = CONFIRMED;
+    useStore.setState({ activeContextId: 'local' });
+    const html = render(
+      '[`/tmp/claude-1/x.md`](/tmp/claude-1/x.md)',
+      withFilePathLinks(createMarkdownComponents(null)),
+      true,
+      'tab-1'
+    );
+    expect(html.match(/<a[ >]/g)).toHaveLength(1);
+  });
+
+  it('keeps a web link as the only link around inline code', () => {
+    viewability.current = CONFIRMED;
+    useStore.setState({ activeContextId: 'local' });
+    const html = render(
+      '[`/tmp/claude-1/x.md`](https://example.com)',
+      withFilePathLinks(createMarkdownComponents(null)),
+      true,
+      'tab-1'
+    );
+    expect(html.match(/<a[ >]/g)).toHaveLength(1);
+    expect(html).toContain('<a href="https://example.com"');
+    expect(html).not.toContain('<a href="/tmp/claude-1/x.md"');
   });
 
   it('renders a link once the path is confirmed viewable', () => {
