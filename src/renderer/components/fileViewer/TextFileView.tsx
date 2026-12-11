@@ -3,7 +3,7 @@
  * Scrolls to and highlights the target line when one is given.
  */
 
-import { useEffect, useMemo, useRef } from 'react';
+import { memo, useEffect, useMemo, useRef } from 'react';
 
 import { highlightLine } from '../chat/viewers/syntaxHighlighter';
 
@@ -15,12 +15,16 @@ interface TextFileViewProps {
   targetLine?: number;
 }
 
-export const TextFileView = ({
+const TextFileViewInner = ({
   content,
   language,
   targetLine,
 }: Readonly<TextFileViewProps>): React.JSX.Element => {
   const lines = useMemo(() => content.replace(/\n$/, '').split('\n'), [content]);
+  const highlighted = useMemo(
+    () => lines.map((line) => highlightLine(line, language)),
+    [lines, language]
+  );
   const targetRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -34,7 +38,7 @@ export const TextFileView = ({
       className="h-full overflow-auto py-2 font-mono text-xs leading-5"
       style={{ backgroundColor: 'var(--code-bg)', color: 'var(--color-text)' }}
     >
-      {lines.map((line, i) => {
+      {lines.map((_line, i) => {
         const lineNumber = i + 1;
         const isTarget = lineNumber === targetLine;
         return (
@@ -50,10 +54,12 @@ export const TextFileView = ({
             >
               {lineNumber}
             </span>
-            <span className="whitespace-pre pr-3">{highlightLine(line, language)}</span>
+            <span className="whitespace-pre pr-3">{highlighted[i]}</span>
           </div>
         );
       })}
     </div>
   );
 };
+
+export const TextFileView = memo(TextFileViewInner);
