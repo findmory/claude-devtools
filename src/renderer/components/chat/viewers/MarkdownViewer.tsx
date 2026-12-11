@@ -12,6 +12,7 @@ import {
   PROSE_BLOCKQUOTE_BORDER,
   PROSE_BODY,
   PROSE_CODE_BG,
+  PROSE_CODE_BORDER,
   PROSE_CODE_TEXT,
   PROSE_HEADING,
   PROSE_LINK,
@@ -189,6 +190,7 @@ function createViewerMarkdownComponents(searchCtx: SearchContext | null): Compon
           style={{
             backgroundColor: PROSE_CODE_BG,
             color: PROSE_CODE_TEXT,
+            border: `1px solid ${PROSE_CODE_BORDER}`,
           }}
         >
           {children}
