@@ -7,6 +7,7 @@ import { create } from 'zustand';
 import { createAgentSlice } from '../../../src/renderer/store/slices/agentSlice';
 import { createConfigSlice } from '../../../src/renderer/store/slices/configSlice';
 import { createConversationSlice } from '../../../src/renderer/store/slices/conversationSlice';
+import { createLinkSlice } from '../../../src/renderer/store/slices/linkSlice';
 import { createMemorySlice } from '../../../src/renderer/store/slices/memorySlice';
 import { createNotificationSlice } from '../../../src/renderer/store/slices/notificationSlice';
 import { createPaneSlice } from '../../../src/renderer/store/slices/paneSlice';
@@ -41,6 +42,7 @@ export function createTestStore() {
     ...createConfigSlice(...args),
     ...createMemorySlice(...args),
     ...createAgentSlice(...args),
+    ...createLinkSlice(...args),
   }));
 }
 

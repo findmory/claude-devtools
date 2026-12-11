@@ -10,11 +10,10 @@
  * Plugin SVG and images are drawn through <img> data URLs, so nothing in them
  * runs. Links open in the browser only for http(s) and mailto.
  */
-
 import { createContext, useContext, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 
-import { api } from '@renderer/api';
+import { useOpenLink } from '@renderer/hooks/useOpenLink';
 import {
   boxStyle,
   colorOf,
@@ -288,6 +287,7 @@ const Element = ({
   inline,
 }: Readonly<{ node: PluginUiNode; inline?: boolean }>): React.JSX.Element | null => {
   const props = propsOf(node);
+  const openLink = useOpenLink();
   switch (node.type) {
     case 'Box':
       return (
@@ -312,7 +312,7 @@ const Element = ({
         <button
           type="button"
           disabled={!href}
-          onClick={() => href && void api.openExternal(href)}
+          onClick={(e) => href && openLink(href, e)}
           className="min-w-0 truncate text-left text-blue-400 hover:underline disabled:text-inherit disabled:no-underline"
           title={href ?? undefined}
         >

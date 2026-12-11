@@ -3,6 +3,7 @@ import React, { useEffect } from 'react';
 import { ConfirmDialog } from './components/common/ConfirmDialog';
 import { ContextSwitchOverlay } from './components/common/ContextSwitchOverlay';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
+import { LinkProfilePicker } from './components/common/LinkProfilePicker';
 import { TabbedLayout } from './components/layout/TabbedLayout';
 import { useTheme } from './hooks/useTheme';
 import { initializeAgentListeners } from './store/agentListeners';
@@ -48,11 +49,20 @@ export const App = (): React.JSX.Element => {
     return cleanup;
   }, []);
 
+  // Chrome profiles per repo: load choices, and route links main caught (target=_blank)
+  useEffect(() => {
+    void useStore.getState().loadLinkState();
+    return api.links.onOpenRequest((url) => {
+      void useStore.getState().openLink(url);
+    });
+  }, []);
+
   return (
     <ErrorBoundary>
       <ContextSwitchOverlay />
       <TabbedLayout />
       <ConfirmDialog />
+      <LinkProfilePicker />
     </ErrorBoundary>
   );
 };

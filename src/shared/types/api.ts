@@ -7,6 +7,7 @@
  * Shared between preload and renderer processes.
  */
 
+import type { LinksAPI } from './linkProfiles';
 import type {
   AppConfig,
   DetectedError,
@@ -749,6 +750,9 @@ export interface ElectronAPI {
     projectRoot?: string
   ) => Promise<{ success: boolean; error?: string }>;
   openExternal: (url: string) => Promise<{ success: boolean; error?: string }>;
+
+  // Links: Chrome profile per repository (macOS desktop only)
+  links: LinksAPI;
 
   // Window controls (when title bar is hidden, e.g. Windows / Linux)
   windowControls: {

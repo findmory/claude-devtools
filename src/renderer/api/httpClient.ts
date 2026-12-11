@@ -49,6 +49,7 @@ import type {
   WslClaudeRootCandidate,
 } from '@shared/types';
 import type { AgentConfig } from '@shared/types/api';
+import type { LinkProfilesState, LinksAPI } from '@shared/types/linkProfiles';
 
 export class HttpAPIClient implements ElectronAPI {
   private baseUrl: string;
@@ -537,6 +538,20 @@ export class HttpAPIClient implements ElectronAPI {
   openExternal = async (url: string): Promise<{ success: boolean; error?: string }> => {
     window.open(url, '_blank');
     return { success: true };
+  };
+
+  // Chrome profiles are desktop only. In browser mode links open the normal way.
+  links: LinksAPI = {
+    getState: async (): Promise<LinkProfilesState> => ({
+      chromeAvailable: false,
+      profiles: [],
+      repoChoices: {},
+      lastProfileDir: null,
+    }),
+    open: (url: string) => this.openExternal(url),
+    setRepoChoice: async () => this.links.getState(),
+    setLastProfile: async (): Promise<void> => {},
+    onOpenRequest: () => () => {},
   };
 
   windowControls = {

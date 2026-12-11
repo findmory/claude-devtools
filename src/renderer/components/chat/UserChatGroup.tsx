@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 
 import { api } from '@renderer/api';
+import { ExternalLink } from '@renderer/components/common/ExternalLink';
 import { useTabUI } from '@renderer/hooks/useTabUI';
 import { useStore } from '@renderer/store';
 import { parseTaskNotifications } from '@shared/utils/contentSanitizer';
@@ -169,19 +170,13 @@ function createUserMarkdownComponents(
 
     // Inline elements — no hl(); parent block element's hl() descends here
     a: ({ href, children }) => (
-      <a
+      <ExternalLink
         href={href}
         className="cursor-pointer no-underline hover:underline"
         style={{ color: 'var(--chat-user-tag-text)' }}
-        onClick={(e) => {
-          e.preventDefault();
-          if (href) {
-            void api.openExternal(href);
-          }
-        }}
       >
         {children}
-      </a>
+      </ExternalLink>
     ),
 
     strong: ({ children }) => (

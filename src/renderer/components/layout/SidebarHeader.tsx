@@ -22,6 +22,8 @@ import { useShallow } from 'zustand/react/shallow';
 
 import { WorktreeBadge } from '../common/WorktreeBadge';
 
+import { RepoLinkProfileMenu } from './RepoLinkProfileMenu';
+
 import type { Worktree, WorktreeSource } from '@renderer/types/data';
 
 /**
@@ -433,6 +435,11 @@ export const SidebarHeader = (): React.JSX.Element => {
                     />
                   );
                 })
+              )}
+
+              {/* Per-repo Chrome profile for links (grouped view, macOS with Chrome) */}
+              {viewMode === 'grouped' && activeRepo && (
+                <RepoLinkProfileMenu repositoryId={activeRepo.id} repositoryName={activeRepo.name} />
               )}
             </div>
           </>

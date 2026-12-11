@@ -20,6 +20,7 @@ import { DEFAULT_TRIGGERS, TriggerManager } from './TriggerManager';
 
 import type { TriggerColor } from '@shared/constants/triggerColors';
 import type { SshConnectionProfile } from '@shared/types/api';
+import type { LinksConfig, LinkTarget } from '@shared/types/linkProfiles';
 
 const logger = createLogger('Service:ConfigManager');
 
@@ -230,6 +231,8 @@ export interface AppConfig {
   sessions: SessionsConfig;
   ssh: SshPersistConfig;
   httpServer: HttpServerConfig;
+  /** Which Chrome profile each repository's links open in */
+  links: LinksConfig;
 }
 
 // Config section keys for type-safe updates
@@ -286,6 +289,10 @@ const DEFAULT_CONFIG: AppConfig = {
   httpServer: {
     enabled: false,
     port: 3456,
+  },
+  links: {
+    repoChoices: {},
+    lastProfileDir: null,
   },
 };
 
@@ -475,6 +482,10 @@ export class ConfigManager {
       httpServer: {
         ...DEFAULT_CONFIG.httpServer,
         ...(loaded.httpServer ?? {}),
+      },
+      links: {
+        repoChoices: { ...(loaded.links?.repoChoices ?? {}) },
+        lastProfileDir: loaded.links?.lastProfileDir ?? null,
       },
     };
   }
@@ -750,6 +761,37 @@ export class ConfigManager {
     }
 
     return true;
+  }
+
+  // ===========================================================================
+  // Link Profile Management
+  // ===========================================================================
+
+  /**
+   * Saves which browser target a repository's links open in.
+   * @param repositoryId - Repository group ID
+   * @param target - Saved target, or null to ask every time
+   */
+  setRepoLinkChoice(repositoryId: string, target: LinkTarget | null): void {
+    const id = repositoryId.trim();
+    if (!id) return;
+    const choices = { ...this.config.links.repoChoices };
+    if (target) {
+      choices[id] = target;
+    } else {
+      delete choices[id];
+    }
+    this.config.links.repoChoices = choices;
+    this.saveConfig();
+  }
+
+  /**
+   * Remembers the profile picked most recently, so the picker highlights it.
+   */
+  setLastLinkProfile(profileDir: string): void {
+    if (this.config.links.lastProfileDir === profileDir) return;
+    this.config.links.lastProfileDir = profileDir;
+    this.saveConfig();
   }
 
   // ===========================================================================

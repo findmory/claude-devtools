@@ -1,7 +1,7 @@
 import React from 'react';
 
-import { api } from '@renderer/api';
 import { CopyButton } from '@renderer/components/common/CopyButton';
+import { ExternalLink } from '@renderer/components/common/ExternalLink';
 import { PROSE_BODY } from '@renderer/constants/cssVariables';
 
 const MermaidViewer = React.lazy(() =>
@@ -84,19 +84,13 @@ export function createMarkdownComponents(searchCtx: SearchContext | null): Compo
 
     // Links — open in system browser via IPC, not in Electron window
     a: ({ href, children }) => (
-      <a
+      <ExternalLink
         href={href}
         className="cursor-pointer no-underline hover:underline"
         style={{ color: 'var(--prose-link)' }}
-        onClick={(e) => {
-          e.preventDefault();
-          if (href) {
-            void api.openExternal(href);
-          }
-        }}
       >
         {children}
-      </a>
+      </ExternalLink>
     ),
 
     // Strong/Bold — inline element, no hl()

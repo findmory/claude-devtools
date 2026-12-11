@@ -10,6 +10,7 @@
  */
 
 import type { TriggerColor } from '@shared/constants/triggerColors';
+import type { LinksConfig } from '@shared/types/linkProfiles';
 
 // =============================================================================
 // Detected Error Types
@@ -327,4 +328,6 @@ export interface AppConfig {
     /** Port for the HTTP server (default 3456) */
     port: number;
   };
+  /** Which Chrome profile each repository's links open in */
+  links?: LinksConfig;
 }
