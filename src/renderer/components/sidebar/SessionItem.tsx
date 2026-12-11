@@ -10,6 +10,7 @@ import { createPortal } from 'react-dom';
 import { isElectronMode } from '@renderer/api';
 import { confirm } from '@renderer/components/common/ConfirmDialog';
 import { useStore } from '@renderer/store';
+import { getAgentActivity } from '@renderer/store/slices/agentSlice';
 import { getSessionTitle } from '@renderer/utils/sessionTitle';
 import { formatTokensCompact } from '@shared/utils/tokenFormatting';
 import { formatDistanceToNowStrict } from 'date-fns';
@@ -17,6 +18,7 @@ import { EyeOff, MessageSquare, Pin } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 
 import { OngoingIndicator } from '../common/OngoingIndicator';
+import { WaitingIndicator } from '../common/WaitingIndicator';
 
 import { SessionContextMenu } from './SessionContextMenu';
 
@@ -167,6 +169,9 @@ export const SessionItem = React.memo(function SessionItem({
       deleteSession: s.deleteSession,
     }))
   );
+
+  // Live status when Claude runs in this app: waiting on you, or working
+  const agentActivity = useStore((s) => getAgentActivity(s.agentSessions[session.id]));
 
   const title = getSessionTitle(session);
   // Renaming writes to the session file, so only local sessions in the desktop app
@@ -346,7 +351,11 @@ export const SessionItem = React.memo(function SessionItem({
               className="size-3.5 shrink-0 accent-blue-500"
             />
           )}
-          {session.isOngoing && <OngoingIndicator />}
+          {agentActivity === 'waiting' ? (
+            <WaitingIndicator />
+          ) : (
+            (agentActivity === 'working' || session.isOngoing) && <OngoingIndicator />
+          )}
           {isPinned && <Pin className="size-2.5 shrink-0 text-blue-400" />}
           {isHidden && <EyeOff className="size-2.5 shrink-0 text-zinc-500" />}
           {isRenaming ? (
