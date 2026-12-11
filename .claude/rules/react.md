@@ -32,10 +32,10 @@ Each domain slice includes:
 ## Component Organization
 ```
 components/
-├── chat/           # Chat display, items, viewers, SessionContextPanel
+├── chat/           # Chat display, items, viewers
 ├── common/         # Shared components (badges, token display)
 ├── dashboard/      # Dashboard views
-├── layout/         # Layout components (headers, shells)
+├── layout/         # Layout components (headers, shells, right panel sections such as ContextSection)
 ├── notifications/  # Notification panels and badges
 ├── search/         # Search UI and results
 ├── settings/       # Settings pages and controls

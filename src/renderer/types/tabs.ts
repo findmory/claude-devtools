@@ -106,9 +106,6 @@ export interface Tab {
 
   /** Saved scroll position for restoring when tab becomes active again */
   savedScrollTop?: number;
-
-  /** Whether the Context panel is shown (per-tab UI state) */
-  showContextPanel?: boolean;
 }
 
 /**

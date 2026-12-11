@@ -17,10 +17,10 @@ React application running in Chromium.
 ## Component Organization
 ```
 components/
-├── chat/           # Chat display, message items, viewers, context panel
+├── chat/           # Chat display, message items, viewers
 ├── common/         # Shared components (badges, dropdowns, token display)
 ├── dashboard/      # Dashboard views
-├── layout/         # Layout components (headers, shells)
+├── layout/         # Layout components (headers, shells, right panel sections such as ContextSection)
 ├── notifications/  # Notification panels and badges
 ├── search/         # Search UI and results
 ├── settings/       # Settings UI

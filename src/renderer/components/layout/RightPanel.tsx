@@ -2,8 +2,10 @@
  * RightPanel - Collapsible, resizable column on the right of the window.
  *
  * Stacks foldable sections top to bottom: the file the active session tab
- * opened from a link (if any), then one per plugin pane the active
- * session tab has open (e.g. /git), then the embedded terminal. Unfolded
+ * opened from a link (if any), then the session Context section, then one
+ * per plugin pane the active session tab has open (e.g. /git), then the
+ * embedded terminal. The panel renders only in the desktop app (Electron).
+ * Unfolded
  * sections share the height. The terminal starts a shell in the working
  * directory of the focused pane's active session tab. Hiding the column or
  * folding the terminal keeps it mounted, so a running shell survives.
@@ -13,7 +15,12 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { api, isElectronMode } from '@renderer/api';
 import { useStore } from '@renderer/store';
-import { FILE_SECTION_KEY, pluginSectionKey, TERMINAL_SECTION_KEY } from '@renderer/store/slices/uiSlice';
+import {
+  CONTEXT_SECTION_KEY,
+  FILE_SECTION_KEY,
+  pluginSectionKey,
+  TERMINAL_SECTION_KEY,
+} from '@renderer/store/slices/uiSlice';
 import { selectTabCwd } from '@renderer/utils/sessionCwd';
 import { RotateCw, SquareTerminal, X } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
@@ -22,6 +29,7 @@ import { PluginPane } from '../chat/PluginPane';
 import { FileViewerSection } from '../fileViewer/FileViewerSection';
 import { TerminalView } from '../terminal/TerminalView';
 
+import { ContextSection } from './ContextSection';
 import { RightPanelSection } from './RightPanelSection';
 
 import type { PluginPane as PluginPaneInfo } from '@shared/types/api';
@@ -155,6 +163,15 @@ export const RightPanel = (): React.JSX.Element | null => {
           projectRoot={activeCwd}
           collapsed={!!collapsedSections[FILE_SECTION_KEY]}
           onToggle={() => toggleSection(FILE_SECTION_KEY)}
+        />
+      )}
+
+      {activeTabId && (
+        <ContextSection
+          key={activeTabId}
+          tabId={activeTabId}
+          collapsed={!!collapsedSections[CONTEXT_SECTION_KEY]}
+          onToggle={() => toggleSection(CONTEXT_SECTION_KEY)}
         />
       )}
 

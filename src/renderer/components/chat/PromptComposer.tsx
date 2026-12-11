@@ -28,6 +28,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 
 import { api } from '@renderer/api';
 import { useStore } from '@renderer/store';
+import { CONTEXT_SECTION_KEY } from '@renderer/store/slices/uiSlice';
 import { modelLabel, nextPermissionMode } from '@renderer/utils/agentModes';
 import {
   applyCompletion,
@@ -56,8 +57,6 @@ import type { AgentPermissionMode } from '@shared/types/api';
 const SEND_NOW_KEY = isMacOS() ? '⌘Enter' : 'Ctrl+Enter';
 
 interface PromptComposerProps {
-  /** Tab hosting the session (for opening its context panel) */
-  tabId: string;
   sessionId: string;
   /** Working directory the session was recorded in */
   cwd: string;
@@ -96,7 +95,6 @@ const NATIVE_COMMANDS = new Set(['model', 'mcp', 'context', 'resume']);
 type Panel = 'model' | 'mcp' | null;
 
 export const PromptComposer = ({
-  tabId,
   sessionId,
   cwd,
   history,
@@ -119,7 +117,7 @@ export const PromptComposer = ({
     agentSendQueuedNow,
     agentResumeQueue,
     openCommandPalette,
-    setContextPanelVisibleForTab,
+    revealRightPanelSections,
   } = useStore(
     useShallow((s) => ({
       agentLoadState: s.agentLoadState,
@@ -136,7 +134,7 @@ export const PromptComposer = ({
       agentSendQueuedNow: s.agentSendQueuedNow,
       agentResumeQueue: s.agentResumeQueue,
       openCommandPalette: s.openCommandPalette,
-      setContextPanelVisibleForTab: s.setContextPanelVisibleForTab,
+      revealRightPanelSections: s.revealRightPanelSections,
     }))
   );
 
@@ -253,11 +251,11 @@ export const PromptComposer = ({
       clearInput();
       if (name === 'model') setPanel('model');
       else if (name === 'mcp') setPanel('mcp');
-      else if (name === 'context') setContextPanelVisibleForTab(tabId, true);
+      else if (name === 'context') revealRightPanelSections([CONTEXT_SECTION_KEY]);
       else openCommandPalette();
       return true;
     },
-    [clearInput, setContextPanelVisibleForTab, tabId, openCommandPalette]
+    [clearInput, revealRightPanelSections, openCommandPalette]
   );
 
   /**

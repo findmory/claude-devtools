@@ -6,12 +6,13 @@
  * - AI group expansion (collapsed/expanded)
  * - Display item expansion within AI groups
  * - Subagent trace expansion
- * - Context panel visibility
  * - Scroll position
  *
  * The state is keyed by tabId, so opening the same session in two tabs gives each
  * tab its own independent UI state.
  */
+
+import { generateUUID } from '@renderer/utils/stringUtils';
 
 import type { AppState } from '../types';
 import type { StateCreator } from 'zustand';
@@ -19,6 +20,13 @@ import type { StateCreator } from 'zustand';
 // =============================================================================
 // Types
 // =============================================================================
+
+export type ContextNavTarget =
+  | { kind: 'turn'; turnIndex: number }
+  | { kind: 'tool'; turnIndex: number; toolUseId: string }
+  | { kind: 'userGroup'; turnIndex: number };
+
+export type ContextNavRequest = ContextNavTarget & { id: string };
 
 /**
  * UI state for a single tab.
@@ -35,11 +43,11 @@ export interface TabUIState {
   /** Which subagent traces are manually expanded (by subagentId) */
   expandedSubagentTraceIds: Set<string>;
 
-  /** Whether the context panel is visible */
-  showContextPanel: boolean;
-
   /** Selected context phase for filtering (null = current/latest phase) */
   selectedContextPhase: number | null;
+
+  /** Pending jump from the right panel's Context section, consumed by ChatHistory */
+  contextNavRequest?: ContextNavRequest;
 
   /** Saved scroll position for restoring when switching back to this tab */
   savedScrollTop?: number;
@@ -53,7 +61,6 @@ function createDefaultTabUIState(): TabUIState {
     expandedAIGroupIds: new Set(),
     expandedDisplayItemIds: new Map(),
     expandedSubagentTraceIds: new Set(),
-    showContextPanel: false,
     selectedContextPhase: null,
     savedScrollTop: undefined,
   };
@@ -103,15 +110,13 @@ export interface TabUISlice {
   /** Check if subagent trace is expanded for a specific tab */
   isSubagentTraceExpandedForTab: (tabId: string, subagentId: string) => boolean;
 
-  // Context panel (per-tab)
-  /** Set context panel visibility for a specific tab */
-  setContextPanelVisibleForTab: (tabId: string, visible: boolean) => void;
-  /** Get context panel visibility for a specific tab */
-  isContextPanelVisibleForTab: (tabId: string) => boolean;
-
   // Context phase selection (per-tab)
   /** Set the selected context phase for a specific tab */
   setSelectedContextPhaseForTab: (tabId: string, phase: number | null) => void;
+  /** Ask this tab's chat to jump to a turn, tool or user message */
+  requestContextNavigation: (tabId: string, target: ContextNavTarget) => void;
+  /** Clear the tab's request if its id matches */
+  consumeContextNavRequest: (tabId: string, id: string) => void;
 
   // Scroll position (per-tab)
   /** Save scroll position for a specific tab */
@@ -280,24 +285,6 @@ export const createTabUISlice: StateCreator<AppState, [], [], TabUISlice> = (set
   },
 
   // ==========================================================================
-  // Context Panel
-  // ==========================================================================
-
-  setContextPanelVisibleForTab: (tabId: string, visible: boolean) => {
-    const state = get();
-    const newMap = new Map(state.tabUIStates);
-    const tabState = newMap.get(tabId) ?? createDefaultTabUIState();
-
-    newMap.set(tabId, { ...tabState, showContextPanel: visible });
-    set({ tabUIStates: newMap });
-  },
-
-  isContextPanelVisibleForTab: (tabId: string) => {
-    const tabState = get().tabUIStates.get(tabId);
-    return tabState?.showContextPanel ?? false;
-  },
-
-  // ==========================================================================
   // Context Phase Selection
   // ==========================================================================
 
@@ -306,6 +293,21 @@ export const createTabUISlice: StateCreator<AppState, [], [], TabUISlice> = (set
     const newMap = new Map(state.tabUIStates);
     const tabState = newMap.get(tabId) ?? createDefaultTabUIState();
     newMap.set(tabId, { ...tabState, selectedContextPhase: phase });
+    set({ tabUIStates: newMap });
+  },
+
+  requestContextNavigation: (tabId: string, target: ContextNavTarget) => {
+    const newMap = new Map(get().tabUIStates);
+    const tabState = newMap.get(tabId) ?? createDefaultTabUIState();
+    newMap.set(tabId, { ...tabState, contextNavRequest: { ...target, id: generateUUID() } });
+    set({ tabUIStates: newMap });
+  },
+
+  consumeContextNavRequest: (tabId: string, id: string) => {
+    const tabState = get().tabUIStates.get(tabId);
+    if (tabState?.contextNavRequest?.id !== id) return;
+    const newMap = new Map(get().tabUIStates);
+    newMap.set(tabId, { ...tabState, contextNavRequest: undefined });
     set({ tabUIStates: newMap });
   },
 

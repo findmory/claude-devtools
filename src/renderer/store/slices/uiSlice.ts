@@ -16,6 +16,9 @@ export function pluginSectionKey(paneId: string): string {
 /** Section key for the file viewer in the right panel */
 export const FILE_SECTION_KEY = 'file';
 
+/** Right panel section key for the session Context view */
+export const CONTEXT_SECTION_KEY = 'context';
+
 export type FilePaneView = 'rendered' | 'raw';
 
 /** The file a session tab has open in the right panel */
@@ -66,7 +69,7 @@ export const createUISlice: StateCreator<AppState, [], [], UISlice> = (set) => (
   commandPaletteOpen: false,
   sidebarCollapsed: false,
   rightPanelCollapsed: true,
-  rightPanelCollapsedSections: {},
+  rightPanelCollapsedSections: { [CONTEXT_SECTION_KEY]: true },
   openFilesByTab: {},
 
   // Command palette actions

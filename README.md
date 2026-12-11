@@ -66,7 +66,7 @@ This fork turns claude-devtools into a Claude Code client. You can send prompts 
 - Permission cards with Allow once, Always allow and Deny with a note
 - Cards for Claude's multiple-choice questions and for approving a plan in plan mode
 - Permission mode switcher (ask before edits, accept edits, plan, auto) that starts from your `defaultMode` setting
-- `/model` and `/mcp` open a model picker and an MCP server list; `/context` opens the context panel; `/resume` opens session search
+- `/model` and `/mcp` open a model picker and an MCP server list; `/context` opens the Context section of the right panel; `/resume` opens session search
 - Plugin panels such as `/git` open in a pane on the right of the session
 - Tab badges and notifications when a session finishes or needs approval
 - Sessions already running in a terminal stay read-only in the app
