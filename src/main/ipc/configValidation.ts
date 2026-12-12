@@ -4,6 +4,7 @@
  */
 
 import { THEME_ID_RE } from '@shared/theme/ids';
+import { isSafeFontFamily, type Typography } from '@shared/theme/typography';
 import * as path from 'path';
 
 import type {
@@ -203,6 +204,29 @@ const DEFAULT_PERMISSION_MODES: ReadonlySet<string> = new Set([
   'auto',
 ]);
 
+const TYPOGRAPHY_KEYS = ['uiFont', 'codeFont'] as const;
+
+function validateTypography(value: unknown): { typography: Typography } | { error: string } {
+  if (!isPlainObject(value)) return { error: 'appearance.typography must be an object' };
+  for (const key of Object.keys(value)) {
+    if (!(TYPOGRAPHY_KEYS as readonly string[]).includes(key)) {
+      return { error: `Unsupported appearance.typography key: ${key}` };
+    }
+  }
+  const typography: Typography = { uiFont: null, codeFont: null };
+  for (const key of TYPOGRAPHY_KEYS) {
+    if (!(key in value)) return { error: `appearance.typography.${key} is required` };
+    const font = value[key];
+    if (font !== null && !isSafeFontFamily(font)) {
+      return {
+        error: `appearance.typography.${key} must be null or a font-family list of at most 200 characters`,
+      };
+    }
+    typography[key] = font === null ? null : font.trim();
+  }
+  return { typography };
+}
+
 function validateAppearanceSection(
   data: unknown
 ): ValidationSuccess<'appearance'> | ValidationFailure {
@@ -218,6 +242,12 @@ function validateAppearanceSection(
         }
         result.themeId = value;
         break;
+      case 'typography': {
+        const checked = validateTypography(value);
+        if ('error' in checked) return { valid: false, error: checked.error };
+        result.typography = checked.typography;
+        break;
+      }
       default:
         return { valid: false, error: `Unsupported appearance key: ${key}` };
     }

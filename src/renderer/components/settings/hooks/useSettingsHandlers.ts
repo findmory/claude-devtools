@@ -8,6 +8,7 @@ import { useCallback, useRef } from 'react';
 import { api } from '@renderer/api';
 import { useStore } from '@renderer/store';
 import { DEFAULT_THEME_ID } from '@shared/theme/builtins';
+import { DEFAULT_TYPOGRAPHY, type Typography } from '@shared/theme/typography';
 
 import type { RepositoryDropdownItem } from './useSettingsConfig';
 import type { AppConfig, NotificationTrigger } from '@renderer/types/data';
@@ -31,6 +32,7 @@ interface SettingsHandlers {
   // General handlers
   handleGeneralToggle: (key: keyof AppConfig['general'], value: boolean) => void;
   handleThemeChange: (themeId: string) => void;
+  handleTypographyChange: (typography: Typography) => void;
   handleDefaultPermissionModeChange: (
     value: 'settings' | 'default' | 'acceptEdits' | 'plan' | 'auto'
   ) => void;
@@ -82,6 +84,13 @@ export function useSettingsHandlers({
   const handleThemeChange = useCallback(
     (themeId: string) => {
       void updateConfig('appearance', { themeId });
+    },
+    [updateConfig]
+  );
+
+  const handleTypographyChange = useCallback(
+    (typography: Typography) => {
+      void updateConfig('appearance', { typography });
     },
     [updateConfig]
   );
@@ -309,7 +318,7 @@ export function useSettingsHandlers({
           useNativeTitleBar: false,
           defaultPermissionMode: 'settings',
         },
-        appearance: { themeId: DEFAULT_THEME_ID },
+        appearance: { themeId: DEFAULT_THEME_ID, typography: { ...DEFAULT_TYPOGRAPHY } },
         display: {
           showTimestamps: true,
           compactMode: false,
@@ -400,6 +409,7 @@ export function useSettingsHandlers({
   return {
     handleGeneralToggle,
     handleThemeChange,
+    handleTypographyChange,
     handleDefaultPermissionModeChange,
     handleDefaultTabChange,
     handleNotificationToggle,

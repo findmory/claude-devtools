@@ -9,6 +9,7 @@
  * Shared between preload and renderer processes.
  */
 
+import type { Typography } from '../theme/typography';
 import type { TriggerColor } from '@shared/constants/triggerColors';
 import type { LinksConfig } from '@shared/types/linkProfiles';
 
@@ -272,6 +273,8 @@ export interface AppConfig {
   appearance?: {
     /** Id of the active theme (built-in or custom) */
     themeId: string;
+    /** Global UI and code fonts. Missing in configs saved before Plan 3. */
+    typography?: Typography;
   };
   /** Display and UI settings */
   display: {

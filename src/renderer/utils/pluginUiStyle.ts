@@ -157,7 +157,7 @@ export function boxStyle(props: Record<string, unknown>): CSSProperties {
   if (props.overflow === 'hidden') style.overflow = 'hidden';
   if (props.overflowY === 'scroll') style.overflowY = 'auto';
   if (props.overflowX === 'scroll') style.overflowX = 'auto';
-  if (props.mono === true) style.fontFamily = 'var(--font-mono, ui-monospace, monospace)';
+  if (props.mono === true) style.fontFamily = 'var(--font-code, ui-monospace, monospace)';
   return style as CSSProperties;
 }
 
@@ -192,7 +192,7 @@ export function textStyle(props: Record<string, unknown>): CSSProperties {
   if (lines) style.textDecoration = lines;
   if (typeof props.size === 'string' && TEXT_SIZES[props.size])
     style.fontSize = TEXT_SIZES[props.size];
-  if (props.mono === true) style.fontFamily = 'var(--font-mono, ui-monospace, monospace)';
+  if (props.mono === true) style.fontFamily = 'var(--font-code, ui-monospace, monospace)';
   if (props.tabular === true) style.fontVariantNumeric = 'tabular-nums';
   if (props.inverse === true) {
     style.backgroundColor = style.color ?? 'var(--color-text)';

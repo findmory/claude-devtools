@@ -1,3 +1,5 @@
+import { DEFAULT_CODE_FONT_STACK } from '@shared/theme/typography';
+
 import type { ITheme } from '@xterm/xterm';
 
 type Read = (name: string, fallback: string) => string;
@@ -59,4 +61,9 @@ export function buildXtermTheme(read: Read): ITheme {
 export function readXtermTheme(el: Element): ITheme {
   const style = getComputedStyle(el);
   return buildXtermTheme((name, fallback) => style.getPropertyValue(name).trim() || fallback);
+}
+
+/** The code font from the element's --font-code (Settings → Appearance), else the default stack */
+export function readXtermFont(el: Element): string {
+  return getComputedStyle(el).getPropertyValue('--font-code').trim() || DEFAULT_CODE_FONT_STACK;
 }

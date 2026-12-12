@@ -11,6 +11,7 @@
 
 import { setClaudeBasePathOverride } from '@main/utils/pathDecoder';
 import { validateRegexPattern } from '@main/utils/regexValidation';
+import { DEFAULT_TYPOGRAPHY, sanitizeTypography, type Typography } from '@shared/theme/typography';
 import { createLogger } from '@shared/utils/logger';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -226,6 +227,8 @@ export interface HttpServerConfig {
 export interface AppearanceConfig {
   /** Id of the active theme (built-in or custom) */
   themeId: string;
+  /** Global UI and code fonts */
+  typography: Typography;
 }
 
 export interface AppConfig {
@@ -272,6 +275,7 @@ const DEFAULT_CONFIG: AppConfig = {
   },
   appearance: {
     themeId: 'default-dark',
+    typography: { ...DEFAULT_TYPOGRAPHY },
   },
   display: {
     showTimestamps: true,
@@ -475,7 +479,11 @@ export class ConfigManager {
         triggers: mergedTriggers,
       },
       general: mergedGeneral,
-      appearance: { ...DEFAULT_CONFIG.appearance, ...(loaded.appearance ?? {}) },
+      appearance: {
+        ...DEFAULT_CONFIG.appearance,
+        ...(loaded.appearance ?? {}),
+        typography: sanitizeTypography(loaded.appearance?.typography),
+      },
       display: {
         ...DEFAULT_CONFIG.display,
         ...(loaded.display ?? {}),

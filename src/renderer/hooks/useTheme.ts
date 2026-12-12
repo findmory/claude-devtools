@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 
 import { DEFAULT_THEME_ID, findTheme, isBuiltinThemeId } from '@shared/theme/builtins';
 import { buildThemeCss, resolveTheme } from '@shared/theme/resolve';
+import { buildTypographyCss, sanitizeTypography, type Typography } from '@shared/theme/typography';
 import { useShallow } from 'zustand/react/shallow';
 
 import { useStore } from '../store';
@@ -37,13 +38,14 @@ export function isThemeReady(
  */
 export function syncTheme(
   theme: ThemeFile,
+  typography: Typography,
   ready: boolean,
   hasApplied: boolean,
   doc: Document = document
 ): { applied: boolean; transitioning: boolean; isDark: boolean } {
   const resolved = resolveTheme(theme);
   if (!ready) return { applied: false, transitioning: false, isDark: resolved.isDarkBackground };
-  const css = buildThemeCss(resolved);
+  const css = buildThemeCss(resolved) + buildTypographyCss(typography);
   const changed = doc.getElementById(THEME_STYLE_ID)?.textContent !== css;
   const transitioning = hasApplied && changed;
   if (transitioning) doc.body.classList.add('theme-transitioning');
@@ -59,13 +61,14 @@ export function syncTheme(
  */
 export function runThemeEffect(
   theme: ThemeFile,
+  typography: Typography,
   ready: boolean,
   hasApplied: boolean,
   getIsDark: () => boolean,
   setIsDark: (isDark: boolean) => void,
   doc: Document = document
 ): { applied: boolean; cleanup: () => void } {
-  const result = syncTheme(theme, ready, hasApplied, doc);
+  const result = syncTheme(theme, typography, ready, hasApplied, doc);
   if (!result.applied) return { applied: false, cleanup: () => undefined };
   if (getIsDark() !== result.isDark) setIsDark(result.isDark);
   const timer = result.transitioning
@@ -99,6 +102,8 @@ export function useApplyTheme(): void {
     }))
   );
   const themeId = useActiveThemeId();
+  const rawTypography = useStore((s) => s.appConfig?.appearance?.typography);
+  const typography = useMemo(() => sanitizeTypography(rawTypography), [rawTypography]);
 
   useEffect(() => {
     if (!appConfig) void fetchConfig();
@@ -111,6 +116,7 @@ export function useApplyTheme(): void {
   useEffect(() => {
     const run = runThemeEffect(
       theme,
+      typography,
       ready,
       hasAppliedRef.current,
       () => useStore.getState().activeThemeIsDark,
@@ -118,5 +124,5 @@ export function useApplyTheme(): void {
     );
     if (run.applied) hasAppliedRef.current = true;
     return run.cleanup;
-  }, [theme, ready, setActiveThemeIsDark]);
+  }, [theme, typography, ready, setActiveThemeIsDark]);
 }
