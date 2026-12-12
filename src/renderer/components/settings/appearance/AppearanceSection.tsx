@@ -22,6 +22,7 @@ import { useShallow } from 'zustand/react/shallow';
 
 import { SettingsSectionHeader } from '../components';
 
+import { AdvancedRoles } from './AdvancedRoles';
 import { EditorStatus } from './EditorStatus';
 import { PaletteEditor } from './PaletteEditor';
 import { ThemeActions } from './ThemeActions';
@@ -233,6 +234,7 @@ export const AppearanceSection = ({
         onRevert={() => void revertThemeEdits(theme.id)}
       />
       <PaletteEditor theme={theme} readOnly={!editable} onChange={updateThemeDraft} />
+      <AdvancedRoles theme={theme} readOnly={!editable} onChange={updateThemeDraft} />
     </div>
   );
 };
