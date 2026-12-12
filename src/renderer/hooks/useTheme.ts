@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef } from 'react';
 
-import { DEFAULT_THEME_ID, resolveThemeById } from '@shared/theme/builtins';
-import { buildThemeCss } from '@shared/theme/resolve';
+import { DEFAULT_THEME_ID, findTheme, isBuiltinThemeId } from '@shared/theme/builtins';
+import { buildThemeCss, resolveTheme } from '@shared/theme/resolve';
 import { useShallow } from 'zustand/react/shallow';
 
 import { useStore } from '../store';
-import { applyThemeCss } from '../utils/applyTheme';
+import { applyThemeCss, THEME_STYLE_ID } from '../utils/applyTheme';
+
+import type { ThemeFile } from '@shared/theme/types';
 
 const TRANSITION_MS = 250;
 
@@ -17,34 +19,55 @@ function useActiveThemeId(): string {
 }
 
 /**
- * Apply a theme to the document once config has loaded. Returns whether the
- * `theme-transitioning` class was added (only for switches after the first apply).
- * Before config loads nothing is written, so the first-paint cache stays intact.
+ * Whether the active theme can be applied. Config must have loaded. A custom theme also
+ * needs the theme list, or the app would paint Default Dark, cache it, then switch.
  */
-export function syncTheme(
+export function isThemeReady(
   themeId: string,
   configLoaded: boolean,
-  hasApplied: boolean,
-  doc: Document = document
-): { applied: boolean; transitioning: boolean } {
-  if (!configLoaded) return { applied: false, transitioning: false };
-  const resolved = resolveThemeById(themeId);
-  if (hasApplied) doc.body.classList.add('theme-transitioning');
-  applyThemeCss(buildThemeCss(resolved), resolved.isDarkBackground, doc);
-  return { applied: true, transitioning: hasApplied };
+  themesLoaded: boolean
+): boolean {
+  return configLoaded && (themesLoaded || isBuiltinThemeId(themeId));
 }
 
-/** Read the active theme. Safe to call anywhere. */
+/**
+ * Apply a theme to the document once it is ready. `transitioning` is true only for a
+ * real change after the first apply. Before it is ready nothing is written, so the
+ * first-paint cache stays intact.
+ */
+export function syncTheme(
+  theme: ThemeFile,
+  ready: boolean,
+  hasApplied: boolean,
+  doc: Document = document
+): { applied: boolean; transitioning: boolean; isDark: boolean } {
+  const resolved = resolveTheme(theme);
+  if (!ready) return { applied: false, transitioning: false, isDark: resolved.isDarkBackground };
+  const css = buildThemeCss(resolved);
+  const changed = doc.getElementById(THEME_STYLE_ID)?.textContent !== css;
+  const transitioning = hasApplied && changed;
+  if (transitioning) doc.body.classList.add('theme-transitioning');
+  applyThemeCss(css, resolved.isDarkBackground, doc);
+  return { applied: true, transitioning, isDark: resolved.isDarkBackground };
+}
+
+/** Read the active theme id and its light/dark hint. Cheap: nothing is resolved here. */
 export function useTheme(): { themeId: string; isDark: boolean } {
   const themeId = useActiveThemeId();
-  const isDark = useMemo(() => resolveThemeById(themeId).isDarkBackground, [themeId]);
+  const isDark = useStore((s) => s.activeThemeIsDark);
   return { themeId, isDark };
 }
 
 /** Apply the active theme to the document. Call once, in App. */
 export function useApplyTheme(): void {
-  const { appConfig, fetchConfig } = useStore(
-    useShallow((s) => ({ appConfig: s.appConfig, fetchConfig: s.fetchConfig }))
+  const { appConfig, fetchConfig, customThemes, themesLoaded, setActiveThemeIsDark } = useStore(
+    useShallow((s) => ({
+      appConfig: s.appConfig,
+      fetchConfig: s.fetchConfig,
+      customThemes: s.customThemes,
+      themesLoaded: s.themesLoaded,
+      setActiveThemeIsDark: s.setActiveThemeIsDark,
+    }))
   );
   const themeId = useActiveThemeId();
 
@@ -52,18 +75,20 @@ export function useApplyTheme(): void {
     if (!appConfig) void fetchConfig();
   }, [appConfig, fetchConfig]);
 
+  const theme = useMemo(() => findTheme(themeId, customThemes), [themeId, customThemes]);
+  const ready = isThemeReady(themeId, appConfig !== null, themesLoaded);
   const hasAppliedRef = useRef(false);
-  const configLoaded = appConfig !== null;
 
   useEffect(() => {
-    const result = syncTheme(themeId, configLoaded, hasAppliedRef.current);
+    const result = syncTheme(theme, ready, hasAppliedRef.current);
     if (!result.applied) return;
     hasAppliedRef.current = true;
+    setActiveThemeIsDark(result.isDark);
     if (!result.transitioning) return;
     const timer = setTimeout(
       () => document.body.classList.remove('theme-transitioning'),
       TRANSITION_MS
     );
     return () => clearTimeout(timer);
-  }, [themeId, configLoaded]);
+  }, [theme, ready, setActiveThemeIsDark]);
 }
