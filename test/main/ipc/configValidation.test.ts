@@ -36,6 +36,31 @@ describe('configValidation', () => {
     expect(validateConfigUpdatePayload('appearance', null).valid).toBe(false);
   });
 
+  it('accepts appearance.typography with both keys', () => {
+    const typography = { uiFont: 'Inter', codeFont: null };
+    expect(validateConfigUpdatePayload('appearance', { typography })).toEqual({
+      valid: true,
+      section: 'appearance',
+      data: { typography },
+    });
+  });
+
+  it('rejects bad typography', () => {
+    const bad: unknown[] = [
+      null,
+      'Inter',
+      { uiFont: 'Inter' },
+      { uiFont: 'Inter', codeFont: null, extra: 1 },
+      { uiFont: '', codeFont: null },
+      { uiFont: 'url(x)', codeFont: null },
+      { uiFont: 'x'.repeat(201), codeFont: null },
+      { uiFont: 3, codeFont: null },
+    ];
+    for (const typography of bad) {
+      expect(validateConfigUpdatePayload('appearance', { typography }).valid).toBe(false);
+    }
+  });
+
   it('accepts general.autoExpandAIGroups boolean toggle', () => {
     const resultOn = validateConfigUpdatePayload('general', { autoExpandAIGroups: true });
     expect(resultOn.valid).toBe(true);

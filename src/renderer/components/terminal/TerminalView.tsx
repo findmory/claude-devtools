@@ -12,7 +12,7 @@ import { useEffect, useRef } from 'react';
 import { FitAddon } from '@xterm/addon-fit';
 import { Terminal } from '@xterm/xterm';
 
-import { readXtermTheme } from './xtermTheme';
+import { readXtermFont, readXtermTheme } from './xtermTheme';
 
 import type { TerminalAPI } from '@shared/types';
 
@@ -49,7 +49,7 @@ export const TerminalView = ({
     if (!container) return;
 
     const term = new Terminal({
-      fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+      fontFamily: readXtermFont(container),
       fontSize: 12,
       cursorBlink: true,
       scrollback: 5000,
@@ -100,9 +100,11 @@ export const TerminalView = ({
         if (!disposed) onErrorRef.current(error instanceof Error ? error.message : String(error));
       });
 
-    // Follow theme switches (useApplyTheme bumps data-theme-rev on <html>)
+    // Follow theme and font changes (useApplyTheme bumps data-theme-rev on <html>)
     const themeObserver = new MutationObserver(() => {
       term.options.theme = readXtermTheme(container);
+      term.options.fontFamily = readXtermFont(container);
+      if (container.clientWidth > 0) fit.fit();
     });
     themeObserver.observe(document.documentElement, {
       attributes: true,

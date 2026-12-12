@@ -3,7 +3,7 @@
  * Provides UI for managing notifications, display settings, and advanced options.
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { useStore } from '@renderer/store';
 import { Loader2 } from 'lucide-react';
@@ -11,6 +11,7 @@ import { Loader2 } from 'lucide-react';
 import { useSettingsConfig, useSettingsHandlers } from './hooks';
 import {
   AdvancedSection,
+  AppearanceSection,
   ConnectionSection,
   GeneralSection,
   NotificationsSection,
@@ -57,6 +58,14 @@ export const SettingsView = (): React.JSX.Element | null => {
     setOptimisticConfig,
     updateConfig,
   });
+
+  // Save a pending edit and forget the draft when Settings closes
+  useEffect(
+    () => () => {
+      void useStore.getState().endThemeEditing();
+    },
+    []
+  );
 
   // Loading state
   if (loading) {
@@ -129,8 +138,16 @@ export const SettingsView = (): React.JSX.Element | null => {
               onGeneralToggle={handlers.handleGeneralToggle}
               onDisplayToggle={handlers.handleDisplayToggle}
               onExpandToolsChange={handlers.handleExpandToolsChange}
-              onThemeChange={handlers.handleThemeChange}
               onDefaultPermissionModeChange={handlers.handleDefaultPermissionModeChange}
+            />
+          )}
+
+          {activeSection === 'appearance' && (
+            <AppearanceSection
+              safeConfig={safeConfig}
+              saving={saving}
+              onThemeChange={handlers.handleThemeChange}
+              onTypographyChange={handlers.handleTypographyChange}
             />
           )}
 

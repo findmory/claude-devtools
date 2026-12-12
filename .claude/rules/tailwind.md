@@ -56,6 +56,7 @@ Use theme-aware classes that reference CSS variables:
 - Highlights: `--skill-highlight-*`, `--path-highlight-*`
 - UI elements: `--interruption-*`, `--warning-*`, `--plan-exit-*`, `--error-highlight-*`, `--kbd-*`, `--context-btn-bg`
 
-## Dark/Light Theme
-Both themes supported via `:root` and `:root.light` in index.css.
-Toggle via `useTheme` hook which adds/removes `light` class on root.
+## Themes and fonts
+Colors come from the active theme (Settings → Appearance). `useApplyTheme` writes every variable into `<style id="theme-vars">` with a `:root:root` selector, so `index.css`'s `:root` values are only first-paint defaults. There is no `.light` class. Use `data-appearance="light"` on `<html>` for the rare light-only tweak.
+
+Fonts: `font-sans` and `body` use `var(--font-ui, …)`, `font-mono` uses `var(--font-code, …)`. Use these instead of literal font stacks.

@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
 
 import { isElectronMode } from '@renderer/api';
-import { Bell, HardDrive, Server, Settings, Wrench } from 'lucide-react';
+import { Bell, HardDrive, Palette, Server, Settings, Wrench } from 'lucide-react';
 
-export type SettingsSection = 'general' | 'connection' | 'workspace' | 'notifications' | 'advanced';
+export type SettingsSection = 'general' | 'appearance' | 'connection' | 'workspace' | 'notifications' | 'advanced';
 
 interface SettingsTabsProps {
   activeSection: SettingsSection;
@@ -19,6 +19,7 @@ interface TabConfig {
 
 const tabs: TabConfig[] = [
   { id: 'general', label: 'General', icon: Settings },
+  { id: 'appearance', label: 'Appearance', icon: Palette },
   { id: 'connection', label: 'Connection', icon: Server, electronOnly: true },
   { id: 'workspace', label: 'Workspaces', icon: HardDrive, electronOnly: true },
   { id: 'notifications', label: 'Notifications', icon: Bell },

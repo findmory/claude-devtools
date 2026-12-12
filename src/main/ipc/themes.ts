@@ -6,6 +6,7 @@
  * - themes:save, themes:delete, themes:rename, themes:duplicate: custom themes only
  * - themes:import-text, themes:import-file: native or VS Code themes, saved under a fresh id
  * - themes:export-file: save dialog, writes native JSON
+ * - themes:reveal: show a file from the themes folder in Finder or Explorer
  * Event:
  * - themes:changed: the folder changed (debounced), sent to every window
  */
@@ -15,7 +16,7 @@ import { THEME_ID_RE } from '@shared/theme/ids';
 import { summarizeTheme } from '@shared/theme/summary';
 import { getErrorMessage } from '@shared/utils/errorHandling';
 import { createLogger } from '@shared/utils/logger';
-import { BrowserWindow, dialog, type IpcMain, type IpcMainInvokeEvent } from 'electron';
+import { BrowserWindow, dialog, type IpcMain, type IpcMainInvokeEvent, shell } from 'electron';
 
 import { type ThemeOpResult, ThemeStore } from '../services/infrastructure/ThemeStore';
 
@@ -34,7 +35,9 @@ const THEMES_DUPLICATE = 'themes:duplicate';
 const THEMES_IMPORT_TEXT = 'themes:import-text';
 const THEMES_IMPORT_FILE = 'themes:import-file';
 const THEMES_EXPORT_FILE = 'themes:export-file';
+const THEMES_REVEAL = 'themes:reveal';
 const THEMES_CHANGED = 'themes:changed';
+const STEM_MAX = 300;
 
 const THEME_FILE_FILTERS: Electron.FileFilter[] = [
   { name: 'Theme files', extensions: ['json', 'jsonc'] },
@@ -191,6 +194,7 @@ async function handleExportFile(
   const themeId = parseThemeId(id);
   if (!themeId) return invalid('theme id');
   try {
+    if (!(await store.get(themeId))) return { success: false, error: 'Theme not found' };
     const options: Electron.SaveDialogOptions = {
       title: 'Export Theme',
       buttonLabel: 'Export',
@@ -209,6 +213,24 @@ async function handleExportFile(
   }
 }
 
+async function handleReveal(
+  _event: IpcMainInvokeEvent,
+  stem: unknown
+): Promise<ThemeOpResult<null>> {
+  if (typeof stem !== 'string' || stem.length === 0 || stem.length > STEM_MAX) {
+    return invalid('file name');
+  }
+  try {
+    const filePath = await store.filePathFor(stem);
+    if (!filePath) return { success: false, error: 'Theme file not found' };
+    shell.showItemInFolder(filePath);
+    return { success: true, data: null };
+  } catch (error) {
+    logger.error('Error in themes:reveal:', error);
+    return { success: false, error: getErrorMessage(error) };
+  }
+}
+
 export function registerThemeHandlers(ipcMain: IpcMain): void {
   ipcMain.handle(THEMES_LIST, handleList);
   ipcMain.handle(THEMES_GET, handleGet);
@@ -219,6 +241,7 @@ export function registerThemeHandlers(ipcMain: IpcMain): void {
   ipcMain.handle(THEMES_IMPORT_TEXT, handleImportText);
   ipcMain.handle(THEMES_IMPORT_FILE, handleImportFile);
   ipcMain.handle(THEMES_EXPORT_FILE, handleExportFile);
+  ipcMain.handle(THEMES_REVEAL, handleReveal);
   if (!store.watch(broadcastChange)) {
     logger.warn(`Could not watch themes folder: ${store.directory}`);
   }
@@ -235,6 +258,7 @@ export function removeThemeHandlers(ipcMain: IpcMain): void {
   ipcMain.removeHandler(THEMES_IMPORT_TEXT);
   ipcMain.removeHandler(THEMES_IMPORT_FILE);
   ipcMain.removeHandler(THEMES_EXPORT_FILE);
+  ipcMain.removeHandler(THEMES_REVEAL);
   store.unwatch();
   logger.info('Theme handlers removed');
 }

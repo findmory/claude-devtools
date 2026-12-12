@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  actionMessage,
   buildThemeOptions,
   capMessages,
   describeImportResult,
   missingThemeNote,
+  readDroppedThemeFile,
+  MAX_THEME_IMPORT_BYTES,
   MAX_THEME_MESSAGE_CHARS,
   MAX_THEME_MESSAGES,
   themeFileProblems,
@@ -152,5 +155,37 @@ describe('missingThemeNote', () => {
   it('is null for a listed id, even a broken one', () => {
     expect(missingThemeNote('mine', LIST)).toBeNull();
     expect(missingThemeNote('broken', LIST)).toBeNull();
+  });
+});
+
+describe('readDroppedThemeFile', () => {
+  it('reads small files and refuses big ones', async () => {
+    expect(await readDroppedThemeFile({ size: 10, text: () => Promise.resolve('{}') })).toEqual({
+      text: '{}',
+    });
+    expect(
+      await readDroppedThemeFile({
+        size: MAX_THEME_IMPORT_BYTES + 1,
+        text: () => Promise.resolve(''),
+      })
+    ).toEqual({ error: 'File is larger than 2 MB' });
+    expect(
+      await readDroppedThemeFile({ size: 1, text: () => Promise.reject(new Error('gone')) })
+    ).toEqual({ error: 'Could not read file: gone' });
+  });
+});
+
+describe('actionMessage', () => {
+  it('words successes and failures', () => {
+    expect(actionMessage({ ok: true, data: null }, 'Deleted', 'Delete failed')).toEqual({
+      kind: 'success',
+      title: 'Deleted',
+      details: [],
+    });
+    expect(actionMessage({ ok: false, error: 'nope' }, 'Deleted', 'Delete failed')).toEqual({
+      kind: 'error',
+      title: 'Delete failed',
+      details: ['nope'],
+    });
   });
 });

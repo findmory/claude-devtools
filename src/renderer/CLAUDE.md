@@ -68,7 +68,7 @@ components/
 - `useKeyboardShortcuts` - Keyboard shortcuts
 - `useTabNavigationController` - Turn navigation with highlighting
 - `useTabUI` - Per-tab UI state access
-- `useTheme` - Active theme id and `isDark` from the store (`useApplyTheme` resolves built-in or custom themes, writes `#theme-vars`, sets `data-appearance`, caches for first paint)
+- `useTheme` - Active theme id and `isDark` from the store (`useApplyTheme` paints the live draft from Settings → Appearance when there is one, else the built-in or custom theme file, plus the UI and code fonts; writes `#theme-vars`, sets `data-appearance`, caches for first paint)
 - `useVisibleAIGroup` - Viewport-aware AI group tracking
 - `useZoomFactor` - Zoom level management
 - `navigation/utils.ts` - Navigation utility functions

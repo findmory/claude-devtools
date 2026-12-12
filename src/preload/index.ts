@@ -79,6 +79,7 @@ import {
   THEMES_IMPORT_TEXT,
   THEMES_LIST,
   THEMES_RENAME,
+  THEMES_REVEAL,
   THEMES_SAVE,
   UPDATER_CHECK,
   UPDATER_DOWNLOAD,
@@ -487,6 +488,9 @@ const electronAPI: ElectronAPI = {
     importFromFile: () =>
       ipcRenderer.invoke(THEMES_IMPORT_FILE) as Promise<ThemeImportResult | null>,
     exportToFile: (id: string) => invokeIpcWithResult<string | null>(THEMES_EXPORT_FILE, id),
+    reveal: async (stem: string): Promise<void> => {
+      await invokeIpcWithResult<null>(THEMES_REVEAL, stem);
+    },
     onChange: (callback: () => void): (() => void) => {
       const listener = (): void => callback();
       ipcRenderer.on(THEMES_CHANGED, listener);

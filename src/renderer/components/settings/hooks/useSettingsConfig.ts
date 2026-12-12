@@ -9,6 +9,7 @@ import { api } from '@renderer/api';
 import { useStore } from '@renderer/store';
 import { DEFAULT_THEME_ID } from '@shared/theme/builtins';
 import { isValidThemeId } from '@shared/theme/ids';
+import { sanitizeTypography, type Typography } from '@shared/theme/typography';
 import { useShallow } from 'zustand/react/shallow';
 
 import type { AppConfig } from '@renderer/types/data';
@@ -43,7 +44,7 @@ export interface SafeConfig {
     useNativeTitleBar: boolean;
     defaultPermissionMode: 'settings' | 'default' | 'acceptEdits' | 'plan' | 'auto';
   };
-  appearance: { themeId: string };
+  appearance: { themeId: string; typography: Typography };
   notifications: {
     enabled: boolean;
     soundEnabled: boolean;
@@ -177,6 +178,7 @@ export function useSettingsConfig(): UseSettingsConfigReturn {
       },
       appearance: {
         themeId: normalizeThemeId(displayConfig?.appearance?.themeId),
+        typography: sanitizeTypography(displayConfig?.appearance?.typography),
       },
       notifications: {
         enabled: displayConfig?.notifications?.enabled ?? true,

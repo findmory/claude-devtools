@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildXtermTheme } from '../../../../src/renderer/components/terminal/xtermTheme';
+import {
+  buildXtermTheme,
+  readXtermFont,
+} from '../../../../src/renderer/components/terminal/xtermTheme';
+import { DEFAULT_CODE_FONT_STACK } from '../../../../src/shared/theme/typography';
 
 // xterm.js built-in palette: the colors the terminal used before themes
 const XTERM_DEFAULTS = {
@@ -43,5 +47,16 @@ describe('buildXtermTheme', () => {
   it('falls back to the xterm defaults when no variable is set', () => {
     const theme = buildXtermTheme((_name, fallback) => fallback);
     expect(theme).toMatchObject(XTERM_DEFAULTS);
+  });
+});
+
+describe('readXtermFont', () => {
+  it('reads --font-code from the element, else the default stack', () => {
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    expect(readXtermFont(el)).toBe(DEFAULT_CODE_FONT_STACK);
+    el.style.setProperty('--font-code', "'Fira Code', monospace");
+    expect(readXtermFont(el)).toBe("'Fira Code', monospace");
+    el.remove();
   });
 });

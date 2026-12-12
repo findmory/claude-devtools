@@ -1,4 +1,4 @@
-import { formatColor } from './color';
+import { toHex } from './color';
 import { resolvePalette } from './palette';
 
 import type { ThemeFile, ThemeListEntry } from './types';
@@ -14,9 +14,10 @@ const SWATCH_SLOTS = [
   'pink',
 ] as const;
 
+/** Lowercase hex (`#rrggbb`, or `#rrggbbaa` when translucent), so swatches and color inputs never see rgba() */
 export function themeSwatches(theme: ThemeFile): string[] {
   const palette = resolvePalette(theme.palette);
-  return SWATCH_SLOTS.map((slot) => formatColor(palette[slot]));
+  return SWATCH_SLOTS.map((slot) => toHex(palette[slot]));
 }
 
 export function summarizeTheme(

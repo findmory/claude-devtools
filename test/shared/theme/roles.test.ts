@@ -84,3 +84,20 @@ describe('frozen role additions', () => {
     expect(hex(roles, 'diff.removedBg')).toBe('rgba(255, 85, 85, 0.15)');
   });
 });
+
+describe('surface.hover fallbacks', () => {
+  it('uses selection when currentLine is missing', () => {
+    const p = resolvePalette({
+      background: '#101010',
+      foreground: '#f0f0f0',
+      selection: '#334455',
+    });
+    expect(formatColor(deriveRoles(p, {})['surface.hover'])).toBe('#334455');
+  });
+
+  it('uses the derived selection when both are missing', () => {
+    const p = resolvePalette({ background: '#101010', foreground: '#f0f0f0' });
+    const roles = deriveRoles(p, {});
+    expect(formatColor(roles['surface.hover'])).toBe(formatColor(p.selection));
+  });
+});

@@ -61,6 +61,7 @@ export interface MockElectronAPI {
     importFromText: ReturnType<typeof vi.fn>;
     importFromFile: ReturnType<typeof vi.fn>;
     exportToFile: ReturnType<typeof vi.fn>;
+    reveal: ReturnType<typeof vi.fn>;
     onChange: ReturnType<typeof vi.fn>;
   };
   notifications: {
@@ -165,6 +166,7 @@ export function createMockElectronAPI(): MockElectronAPI {
       importFromText: vi.fn(),
       importFromFile: vi.fn().mockResolvedValue(null),
       exportToFile: vi.fn().mockResolvedValue(null),
+      reveal: vi.fn().mockResolvedValue(undefined),
       onChange: vi.fn().mockReturnValue(() => undefined),
     },
     notifications: {

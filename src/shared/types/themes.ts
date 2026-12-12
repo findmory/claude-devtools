@@ -22,6 +22,8 @@ export interface ThemesAPI {
   importFromFile: () => Promise<ThemeImportResult | null>;
   /** Opens a save dialog. Resolves to the written path, or null when cancelled. */
   exportToFile: (id: string) => Promise<string | null>;
+  /** Shows a file from the themes folder in Finder or Explorer. Works for files that failed to load. */
+  reveal: (stem: string) => Promise<void>;
   /** The themes folder changed. Returns an unsubscribe function. */
   onChange: (callback: () => void) => () => void;
 }

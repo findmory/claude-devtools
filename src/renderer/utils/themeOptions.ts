@@ -2,6 +2,9 @@
  * Helpers for the theme select and the import result shown under it.
  */
 
+import { getErrorMessage } from '@shared/utils/errorHandling';
+
+import type { ThemeActionResult } from '@renderer/store/slices/themeSlice';
 import type { ThemeImportResult } from '@shared/theme/importTheme';
 import type { ThemeListEntry } from '@shared/theme/types';
 
@@ -82,4 +85,29 @@ export function describeImportResult(result: ThemeImportResult): ImportMessage {
 export function missingThemeNote(themeId: string, list: readonly ThemeListEntry[]): string | null {
   if (list.some((e) => e.id === themeId)) return null;
   return `Theme file "${themeId}.json" not found. Using Default Dark.`;
+}
+
+/** Same cap as the main process store */
+export const MAX_THEME_IMPORT_BYTES = 2 * 1024 * 1024;
+
+/** Reads a file dropped on the Appearance tab */
+export async function readDroppedThemeFile(
+  file: Pick<File, 'size' | 'text'>
+): Promise<{ text: string } | { error: string }> {
+  if (file.size > MAX_THEME_IMPORT_BYTES) return { error: 'File is larger than 2 MB' };
+  try {
+    return { text: await file.text() };
+  } catch (error) {
+    return { error: `Could not read file: ${getErrorMessage(error)}` };
+  }
+}
+
+export function actionMessage<T>(
+  result: ThemeActionResult<T>,
+  successTitle: string,
+  failTitle: string
+): ImportMessage {
+  return result.ok
+    ? { kind: 'success', title: successTitle, details: [] }
+    : { kind: 'error', title: failTitle, details: capMessages([result.error]) };
 }

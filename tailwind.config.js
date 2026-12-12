@@ -7,6 +7,16 @@ module.exports = {
   ],
   theme: {
     extend: {
+      // Global fonts from Settings → Appearance (appearance.typography). The fallbacks
+      // equal DEFAULT_UI_FONT_STACK and DEFAULT_CODE_FONT_STACK in src/shared/theme/typography.ts.
+      fontFamily: {
+        sans: [
+          "var(--font-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue', sans-serif)",
+        ],
+        mono: [
+          "var(--font-code, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace)",
+        ],
+      },
       colors: {
         // Theme-aware surface colors (use CSS variables)
         surface: {

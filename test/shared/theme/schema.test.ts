@@ -149,3 +149,38 @@ describe('regions until Plan 4', () => {
     expect(resolveTheme(withRegions).vars).toEqual(resolveTheme(theme).vars);
   });
 });
+
+describe('hostile input', () => {
+  const palette = { background: '#000000', foreground: '#ffffff' };
+
+  it('does not pollute prototypes through __proto__ keys', () => {
+    const input: unknown = JSON.parse(
+      '{"name":"X","palette":{"background":"#000000","foreground":"#ffffff","__proto__":{"polluted":1}},' +
+        '"roles":{"__proto__":{"polluted":1}},"regions":{"__proto__":{"polluted":1}}}'
+    );
+    const result = parseThemeFile(input);
+    expect(result.theme).toBeDefined();
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    expect(result.warnings).toEqual(
+      expect.arrayContaining([
+        'palette.__proto__: unknown slot ignored',
+        'roles.__proto__: unknown role ignored',
+        'regions.__proto__: unknown region ignored',
+      ])
+    );
+  });
+
+  it('rejects names over 100 characters', () => {
+    const result = parseThemeFile({ name: 'x'.repeat(101), palette });
+    expect(result.theme).toBeUndefined();
+    expect(result.errors).toContain('name is longer than 100 characters');
+  });
+
+  it('reports roles that are not an object', () => {
+    for (const roles of [[], 'accent', 1]) {
+      const result = parseThemeFile({ name: 'X', palette, roles });
+      expect(result.errors).toContain('roles must be an object');
+      expect(result.theme?.roles).toBeUndefined();
+    }
+  });
+});
