@@ -11,6 +11,7 @@
  * - notifications.ts: Notification management
  * - config.ts: App configuration
  * - ssh.ts: SSH connection management
+ * - themes.ts: Custom theme files, import and export
  */
 
 import { createLogger } from '@shared/utils/logger';
@@ -46,6 +47,7 @@ import {
   removeSubagentHandlers,
 } from './subagents';
 import { registerTerminalHandlers, removeTerminalHandlers } from './terminal';
+import { initializeThemeHandlers, registerThemeHandlers, removeThemeHandlers } from './themes';
 import {
   initializeUpdaterHandlers,
   registerUpdaterHandlers,
@@ -87,6 +89,7 @@ export function initializeIpcHandlers(
   initializeConfigHandlers({
     onClaudeRootPathUpdated: contextCallbacks.onClaudeRootPathUpdated,
   });
+  initializeThemeHandlers();
 
   // Register all handlers
   registerProjectHandlers(ipcMain);
@@ -105,6 +108,7 @@ export function initializeIpcHandlers(
   registerWindowHandlers(ipcMain);
   registerAgentHandlers(ipcMain);
   registerTerminalHandlers(ipcMain);
+  registerThemeHandlers(ipcMain);
 
   logger.info('All handlers registered');
 }
@@ -130,6 +134,7 @@ export function removeIpcHandlers(): void {
   removeWindowHandlers(ipcMain);
   removeAgentHandlers(ipcMain);
   removeTerminalHandlers(ipcMain);
+  removeThemeHandlers(ipcMain);
 
   logger.info('All handlers removed');
 }

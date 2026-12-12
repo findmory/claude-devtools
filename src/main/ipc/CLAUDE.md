@@ -14,6 +14,7 @@ ipc/
 ├── search.ts            # Session content search
 ├── sessions.ts          # Session operations, pagination
 ├── subagents.ts         # Subagent detail drill-down
+├── themes.ts            # Custom theme files: list, save, import/export, folder watcher
 ├── utility.ts           # Shell operations, file reading, file viewer (check, read, watch)
 └── validation.ts        # Path validation, file mentioning
 ```

@@ -347,3 +347,37 @@ export const LINKS_SET_LAST_PROFILE = 'links:set-last-profile';
 
 /** Event: main caught a new-window link and hands it to the renderer's opener */
 export const LINKS_OPEN_REQUEST = 'links:open-request';
+
+// =============================================================================
+// Themes API Channels (custom theme files)
+// =============================================================================
+
+/** List built-in and custom themes */
+export const THEMES_LIST = 'themes:list';
+
+/** Get one theme file */
+export const THEMES_GET = 'themes:get';
+
+/** Save a custom theme */
+export const THEMES_SAVE = 'themes:save';
+
+/** Delete a custom theme */
+export const THEMES_DELETE = 'themes:delete';
+
+/** Rename a custom theme (display name only) */
+export const THEMES_RENAME = 'themes:rename';
+
+/** Duplicate a theme, following the palette or exactly */
+export const THEMES_DUPLICATE = 'themes:duplicate';
+
+/** Import theme text (native or VS Code) */
+export const THEMES_IMPORT_TEXT = 'themes:import-text';
+
+/** Import a theme file picked in an open dialog */
+export const THEMES_IMPORT_FILE = 'themes:import-file';
+
+/** Export a theme to a file picked in a save dialog */
+export const THEMES_EXPORT_FILE = 'themes:export-file';
+
+/** Event: the themes folder changed */
+export const THEMES_CHANGED = 'themes:changed';

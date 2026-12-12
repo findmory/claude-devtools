@@ -14,6 +14,7 @@ import type {
   NotificationTrigger,
   TriggerTestResult,
 } from './notifications';
+import type { ThemesAPI } from './themes';
 import type { WaterfallData } from './visualization';
 import type {
   ConversationGroup,
@@ -790,6 +791,9 @@ export interface ElectronAPI {
 
   /** Embedded terminal (Electron only; undefined in browser/HTTP mode) */
   terminal?: TerminalAPI;
+
+  /** Custom theme files (Electron only; undefined in browser/HTTP mode, which uses built-ins) */
+  themes?: ThemesAPI;
 }
 
 // =============================================================================
