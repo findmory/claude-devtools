@@ -24,6 +24,8 @@ import {
 } from '../utils/paneHelpers';
 import { getFullResetState } from '../utils/stateResetHelpers';
 
+import { getAgentActivity } from './agentSlice';
+
 import type { AppState, SearchNavigationContext } from '../types';
 import type { PaneLayout } from '@renderer/types/panes';
 import type { OpenTabOptions, Tab, TabInput, TabNavigationRequest } from '@renderer/types/tabs';
@@ -144,9 +146,16 @@ export const createTabSlice: StateCreator<AppState, [], [], TabSlice> = (set, ge
         return;
       }
 
-      // Replace active tab if replaceActiveTab option is set or active tab is a dashboard
+      // Replace active tab if replaceActiveTab option is set or active tab is a dashboard.
+      // Never replace the tab of a session where Claude is working or waiting on you:
+      // dropping its last tab stops the run and denies its question (agentListeners).
       const activeTab = focusedPane.tabs.find((t) => t.id === focusedPane.activeTabId);
-      if (activeTab && (options?.replaceActiveTab || activeTab.type === 'dashboard')) {
+      const activity =
+        activeTab?.type === 'session' && activeTab.sessionId
+          ? getAgentActivity(state.agentSessions[activeTab.sessionId])
+          : null;
+      const isBusy = activity === 'working' || activity === 'waiting';
+      if (activeTab && !isBusy && (options?.replaceActiveTab || activeTab.type === 'dashboard')) {
         // Cleanup old tab's state if it was a session tab
         if (activeTab.type === 'session') {
           state.cleanupTabUIState(activeTab.id);

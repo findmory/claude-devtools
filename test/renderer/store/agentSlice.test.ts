@@ -74,6 +74,16 @@ describe('getAgentActivity', () => {
   it('is finished when a run ended unseen', () => {
     expect(getAgentActivity({ ...base, attention: 'finished' })).toBe('finished');
   });
+
+  it('is working when the session file shows a turn in progress elsewhere', () => {
+    expect(getAgentActivity(undefined, true)).toBe('working');
+    expect(getAgentActivity(base, true)).toBe('working');
+    expect(getAgentActivity({ ...base, attention: 'finished' }, true)).toBe('working');
+  });
+
+  it('is still waiting when the file is ongoing and a request is pending', () => {
+    expect(getAgentActivity({ ...base, permissions: [question] }, true)).toBe('waiting');
+  });
 });
 
 describe('reconcilePendingPrompts', () => {
