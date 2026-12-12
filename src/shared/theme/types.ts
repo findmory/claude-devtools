@@ -79,3 +79,6 @@ export interface ThemeListEntry {
   /** Problems found in the file. A custom entry without `swatches` could not be loaded. */
   errors?: string[];
 }
+
+/** follow-palette drops pinned `--` variables; exact keeps everything */
+export type ThemeDuplicateMode = 'follow-palette' | 'exact';
