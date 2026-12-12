@@ -315,7 +315,9 @@ Four plans, each ending in a working app:
 
 ## Appendix: Dracula Classic source values
 
-Palette (official table): background `#282A36`, currentLine `#6272A4`, selection `#44475A`, foreground `#F8F8F2`, comment `#6272A4`, red `#FF5555`, orange `#FFB86C`, yellow `#F1FA8C`, green `#50FA7B`, cyan `#8BE9FD`, purple `#BD93F9`, pink `#FF79C6`.
+Palette (official table): background `#282A36`, currentLine `#44475A`, selection `#44475A`, foreground `#F8F8F2`, comment `#6272A4`, red `#FF5555`, orange `#FFB86C`, yellow `#F1FA8C`, green `#50FA7B`, cyan `#8BE9FD`, purple `#BD93F9`, pink `#FF79C6`.
+
+Decided 12-11-2026 (Mike): currentLine is #44475A, the official Dracula value. #6272A4 made hover the same color as comments and hid muted text on hovered rows.
 
 Terminal colors (decoded from the Dracula Terminal.app profile):
 
