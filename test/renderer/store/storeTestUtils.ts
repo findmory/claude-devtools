@@ -18,6 +18,7 @@ import { createSessionSlice } from '../../../src/renderer/store/slices/sessionSl
 import { createSubagentSlice } from '../../../src/renderer/store/slices/subagentSlice';
 import { createTabSlice } from '../../../src/renderer/store/slices/tabSlice';
 import { createTabUISlice } from '../../../src/renderer/store/slices/tabUISlice';
+import { createThemeSlice } from '../../../src/renderer/store/slices/themeSlice';
 import { createUISlice } from '../../../src/renderer/store/slices/uiSlice';
 
 import type { AppState } from '../../../src/renderer/store/types';
@@ -43,6 +44,7 @@ export function createTestStore() {
     ...createMemorySlice(...args),
     ...createAgentSlice(...args),
     ...createLinkSlice(...args),
+    ...createThemeSlice(...args),
   }));
 }
 

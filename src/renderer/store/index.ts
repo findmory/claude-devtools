@@ -21,6 +21,7 @@ import { createSessionSlice } from './slices/sessionSlice';
 import { createSubagentSlice } from './slices/subagentSlice';
 import { createTabSlice } from './slices/tabSlice';
 import { createTabUISlice } from './slices/tabUISlice';
+import { createThemeSlice } from './slices/themeSlice';
 import { createUISlice } from './slices/uiSlice';
 import { createUpdateSlice } from './slices/updateSlice';
 
@@ -51,6 +52,7 @@ export const useStore = create<AppState>()((...args) => ({
   ...createMemorySlice(...args),
   ...createAgentSlice(...args),
   ...createLinkSlice(...args),
+  ...createThemeSlice(...args),
 }));
 
 // =============================================================================
@@ -409,6 +411,17 @@ export function initializeNotificationListeners(): () => void {
         // Trigger renderer-side context switch to sync state
         void useStore.getState().switchContext(id);
       }
+    });
+    if (typeof cleanup === 'function') {
+      cleanupFns.push(cleanup);
+    }
+  }
+
+  // Load themes now, and again whenever the themes folder changes
+  void useStore.getState().fetchThemes();
+  if (api.themes?.onChange) {
+    const cleanup = api.themes.onChange(() => {
+      void useStore.getState().fetchThemes();
     });
     if (typeof cleanup === 'function') {
       cleanupFns.push(cleanup);

@@ -19,6 +19,7 @@ import type { SessionSlice } from './slices/sessionSlice';
 import type { SubagentSlice } from './slices/subagentSlice';
 import type { TabSlice } from './slices/tabSlice';
 import type { TabUISlice } from './slices/tabUISlice';
+import type { ThemeSlice } from './slices/themeSlice';
 import type { UISlice } from './slices/uiSlice';
 import type { UpdateSlice } from './slices/updateSlice';
 
@@ -96,4 +97,5 @@ export type AppState = ProjectSlice &
   UpdateSlice &
   MemorySlice &
   AgentSlice &
-  LinkSlice;
+  LinkSlice &
+  ThemeSlice;
