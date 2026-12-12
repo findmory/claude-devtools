@@ -51,6 +51,18 @@ export interface MockElectronAPI {
     setLastProfile: ReturnType<typeof vi.fn>;
     onOpenRequest: ReturnType<typeof vi.fn>;
   };
+  themes: {
+    list: ReturnType<typeof vi.fn>;
+    get: ReturnType<typeof vi.fn>;
+    save: ReturnType<typeof vi.fn>;
+    delete: ReturnType<typeof vi.fn>;
+    rename: ReturnType<typeof vi.fn>;
+    duplicate: ReturnType<typeof vi.fn>;
+    importFromText: ReturnType<typeof vi.fn>;
+    importFromFile: ReturnType<typeof vi.fn>;
+    exportToFile: ReturnType<typeof vi.fn>;
+    onChange: ReturnType<typeof vi.fn>;
+  };
   notifications: {
     onNew: ReturnType<typeof vi.fn>;
     onUpdated: ReturnType<typeof vi.fn>;
@@ -142,6 +154,18 @@ export function createMockElectronAPI(): MockElectronAPI {
       }),
       setLastProfile: vi.fn().mockResolvedValue(undefined),
       onOpenRequest: vi.fn().mockReturnValue(() => undefined),
+    },
+    themes: {
+      list: vi.fn().mockResolvedValue([]),
+      get: vi.fn().mockResolvedValue(null),
+      save: vi.fn(),
+      delete: vi.fn().mockResolvedValue(undefined),
+      rename: vi.fn(),
+      duplicate: vi.fn(),
+      importFromText: vi.fn(),
+      importFromFile: vi.fn().mockResolvedValue(null),
+      exportToFile: vi.fn().mockResolvedValue(null),
+      onChange: vi.fn().mockReturnValue(() => undefined),
     },
     notifications: {
       onNew: vi.fn().mockReturnValue(() => undefined),

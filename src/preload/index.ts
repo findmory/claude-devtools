@@ -70,6 +70,16 @@ import {
   TERMINAL_KILL,
   TERMINAL_RESIZE,
   TERMINAL_WRITE,
+  THEMES_CHANGED,
+  THEMES_DELETE,
+  THEMES_DUPLICATE,
+  THEMES_EXPORT_FILE,
+  THEMES_GET,
+  THEMES_IMPORT_FILE,
+  THEMES_IMPORT_TEXT,
+  THEMES_LIST,
+  THEMES_RENAME,
+  THEMES_SAVE,
   UPDATER_CHECK,
   UPDATER_DOWNLOAD,
   UPDATER_INSTALL,
@@ -106,6 +116,8 @@ import {
   CONFIG_UPDATE_TRIGGER,
 } from './constants/ipcChannels';
 
+import type { ThemeImportResult } from '@shared/theme/importTheme';
+import type { ThemeDuplicateMode, ThemeFile, ThemeListEntry } from '@shared/theme/types';
 import type {
   AgentCommand,
   AgentFileMatch,
@@ -459,6 +471,31 @@ const electronAPI: ElectronAPI = {
     },
   },
 
+  // Themes: custom theme files in ~/.claude/claude-devtools-themes/
+  themes: {
+    list: () => ipcRenderer.invoke(THEMES_LIST) as Promise<ThemeListEntry[]>,
+    get: (id: string) => ipcRenderer.invoke(THEMES_GET, id) as Promise<ThemeFile | null>,
+    save: (theme: ThemeFile) => invokeIpcWithResult<ThemeFile>(THEMES_SAVE, theme),
+    delete: async (id: string): Promise<void> => {
+      await invokeIpcWithResult<null>(THEMES_DELETE, id);
+    },
+    rename: (id: string, name: string) => invokeIpcWithResult<ThemeFile>(THEMES_RENAME, id, name),
+    duplicate: (id: string, name: string, mode: ThemeDuplicateMode) =>
+      invokeIpcWithResult<ThemeFile>(THEMES_DUPLICATE, id, name, mode),
+    importFromText: (text: string) =>
+      ipcRenderer.invoke(THEMES_IMPORT_TEXT, text) as Promise<ThemeImportResult>,
+    importFromFile: () =>
+      ipcRenderer.invoke(THEMES_IMPORT_FILE) as Promise<ThemeImportResult | null>,
+    exportToFile: (id: string) => invokeIpcWithResult<string | null>(THEMES_EXPORT_FILE, id),
+    onChange: (callback: () => void): (() => void) => {
+      const listener = (): void => callback();
+      ipcRenderer.on(THEMES_CHANGED, listener);
+      return (): void => {
+        ipcRenderer.removeListener(THEMES_CHANGED, listener);
+      };
+    },
+  },
+
   // Window controls (when title bar is hidden, e.g. Windows / Linux)
   windowControls: {
     minimize: () => ipcRenderer.invoke(WINDOW_MINIMIZE),
@@ -620,8 +657,7 @@ const electronAPI: ElectronAPI = {
       ipcRenderer.invoke(FILE_READ_TEXT, filePath, projectRoot) as Promise<ReadTextFileResult>,
     watch: (filePath: string, projectRoot: string | null): Promise<string | null> =>
       ipcRenderer.invoke(FILE_WATCH, filePath, projectRoot) as Promise<string | null>,
-    unwatch: (id: string): Promise<void> =>
-      ipcRenderer.invoke(FILE_UNWATCH, id) as Promise<void>,
+    unwatch: (id: string): Promise<void> => ipcRenderer.invoke(FILE_UNWATCH, id) as Promise<void>,
     onChanged: (callback: (event: FileChangedEvent) => void): (() => void) => {
       const listener = (_e: Electron.IpcRendererEvent, data: FileChangedEvent): void =>
         callback(data);

@@ -13,6 +13,7 @@
  * - SshConnectionManager: SSH connection lifecycle
  * - ServiceContext: Service bundle for a single workspace context
  * - ServiceContextRegistry: Registry coordinator for all contexts
+ * - ThemeStore: Custom theme files and their folder watcher
  * - HttpServer: Fastify-based HTTP server for API and static file serving
  */
 
@@ -29,5 +30,6 @@ export * from './SshConfigParser';
 export * from './SshConnectionManager';
 export * from './SshFileSystemProvider';
 export * from './SshHostResolver';
+export * from './ThemeStore';
 export * from './TriggerManager';
 export * from './UpdaterService';

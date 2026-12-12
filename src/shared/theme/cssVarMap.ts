@@ -31,8 +31,8 @@ const ENTRIES: readonly (readonly [string, VarFn])[] = [
   ['--scrollbar-thumb-active', (r) => a(r['text.primary'], 0.35)],
 
   // Search highlight
-  ['--highlight-bg', (r) => a(r.highlight, 0.7)],
-  ['--highlight-bg-inactive', (r) => a(mix(r.highlight, r['surface.base'], 0.5), 0.5)],
+  ['--highlight-bg', (r) => c(r['search.highlightActive'])],
+  ['--highlight-bg-inactive', (r) => c(r['search.highlight'])],
   ['--highlight-text', (r) => c(r['text.primary'])],
   ['--highlight-text-inactive', (r) => c(r['text.primary'])],
   ['--highlight-ring', (r) => c(r.highlight)],
@@ -50,7 +50,7 @@ const ENTRIES: readonly (readonly [string, VarFn])[] = [
   ['--tool-item-name', (r) => soft(r, 0.1)],
   ['--tool-item-summary', (r) => c(r['text.secondary'])],
   ['--tool-item-muted', (r) => c(r['text.muted'])],
-  ['--tool-item-hover-bg', (r) => a(r['surface.raised'], 0.5)],
+  ['--tool-item-hover-bg', (r) => c(r['surface.hover'])],
   ['--item-accent-output', (r) => c(r['text.secondary'])],
   ['--item-accent-thinking', (_r, p) => c(p.purple)],
   ['--item-accent-bash', (_r, p) => c(p.green)],
@@ -89,10 +89,10 @@ const ENTRIES: readonly (readonly [string, VarFn])[] = [
   ['--inline-code-text', (r) => soft(r, 0.1)],
 
   // Diff
-  ['--diff-added-bg', (r) => a(r['diff.added'], 0.15)],
+  ['--diff-added-bg', (r) => c(r['diff.addedBg'])],
   ['--diff-added-text', (r) => c(r['diff.added'])],
   ['--diff-added-border', (r) => c(r['diff.added'])],
-  ['--diff-removed-bg', (r) => a(r['diff.removed'], 0.15)],
+  ['--diff-removed-bg', (r) => c(r['diff.removedBg'])],
   ['--diff-removed-text', (r) => c(r['diff.removed'])],
   ['--diff-removed-border', (r) => c(r['diff.removed'])],
 

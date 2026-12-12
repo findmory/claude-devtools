@@ -45,16 +45,29 @@
     :root[data-appearance='light'] .splash-logo-shape { fill: #52525b; }
   </style>
   <script>
-    // Flash prevention: apply the cached theme CSS before React loads
+    // Flash prevention: apply the cached theme CSS before React loads.
+    // Only cache version 1 is read; anything else falls back to index.css defaults.
     (function() {
       try {
         var cached = JSON.parse(localStorage.getItem('claude-devtools-theme-css') || 'null');
-        if (cached && typeof cached.css === 'string') {
-          var style = document.createElement('style');
-          style.id = 'theme-vars';
-          style.textContent = cached.css;
-          document.head.appendChild(style);
-          document.documentElement.setAttribute('data-appearance', cached.appearance === 'light' ? 'light' : 'dark');
+        if (!cached || cached.v !== 1 || typeof cached.css !== 'string') return;
+        var style = document.createElement('style');
+        style.id = 'theme-vars';
+        style.textContent = cached.css;
+        document.head.appendChild(style);
+        document.documentElement.setAttribute('data-appearance', cached.appearance === 'light' ? 'light' : 'dark');
+        // Splash colors for themes other than Default Dark and Default Light. Plain hex only.
+        var s = cached.splash;
+        var hex = /^#[0-9a-f]{6}$/;
+        if (s && hex.test(s.bg) && hex.test(s.text) && hex.test(s.logo)) {
+          var splash = document.createElement('style');
+          splash.id = 'theme-splash';
+          splash.textContent =
+            ':root:root #splash { background: ' + s.bg + '; }' +
+            ':root:root #splash-text { color: ' + s.text + '; }' +
+            ':root:root .splash-logo-bg { fill: ' + s.logo + '; }' +
+            ':root:root .splash-logo-shape { fill: ' + s.text + '; }';
+          document.head.appendChild(splash);
         }
       } catch (e) {}
     })();

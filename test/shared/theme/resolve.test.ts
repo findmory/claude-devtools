@@ -136,3 +136,81 @@ describe('pinned variable guard', () => {
     expect(resolved.isDarkBackground).toBe(false);
   });
 });
+
+describe('isSafePin balance', () => {
+  it('rejects unbalanced quotes and parens', () => {
+    for (const v of ['url("x', "'a", 'rgba(1, 2, 3, 0.5', 'calc(1px))', ')(', 'a"b\'']) {
+      expect(isSafePin('--x', v), v).toBe(false);
+    }
+  });
+
+  it('accepts balanced values, including parens inside quotes', () => {
+    for (const v of [
+      'rgba(1, 2, 3, 0.5)',
+      'calc((1px + 2px) * 2)',
+      '"Fira Code", monospace',
+      "'a(b'",
+    ]) {
+      expect(isSafePin('--x', v), v).toBe(true);
+    }
+  });
+});
+
+describe('isSafePin resource loading', () => {
+  it('rejects resource-loading functions in any case, with or without a space', () => {
+    for (const v of [
+      'url(https://x.test/a.png)',
+      'URL(x)',
+      'url (x)',
+      'image(x)',
+      'image-set(x 1x)',
+      '-webkit-image-set(x 1x)',
+      'cross-fade(x, y)',
+      'element(#a)',
+      'src(x)',
+      'rgba(0,0,0,.5), Url (x)',
+    ]) {
+      expect(isSafePin('--x', v), v).toBe(false);
+    }
+  });
+
+  it('rejects control characters', () => {
+    for (const code of [0x00, 0x0a, 0x1f, 0x7f]) {
+      expect(isSafePin('--x', `red${String.fromCharCode(code)}`), String(code)).toBe(false);
+    }
+  });
+
+  it('still accepts ordinary colors and var()', () => {
+    for (const v of ['rgba(1, 2, 3, 0.5)', 'var(--x)', 'var(--x, #fff)']) {
+      expect(isSafePin('--x', v), v).toBe(true);
+    }
+  });
+});
+
+describe('new roles feed existing variables', () => {
+  it('routes hover, search and diff roles to their variables', () => {
+    const vars = resolveTheme({
+      ...dracula,
+      roles: {
+        'surface.hover': '#010203',
+        'search.highlight': '#111111',
+        'search.highlightActive': '#222222',
+        'diff.addedBg': '#00ff0022',
+        'diff.removedBg': '#ff000022',
+      },
+    }).vars;
+    expect(vars['--tool-item-hover-bg']).toBe('#010203');
+    expect(vars['--highlight-bg-inactive']).toBe('#111111');
+    expect(vars['--highlight-bg']).toBe('#222222');
+    expect(vars['--diff-added-bg']).toBe('rgba(0, 255, 0, 0.133)');
+    expect(vars['--diff-removed-bg']).toBe('rgba(255, 0, 0, 0.133)');
+  });
+
+  it('makes palette currentLine visible through the hover background', () => {
+    const vars = resolveTheme({
+      ...dracula,
+      palette: { ...dracula.palette, currentLine: '#6272A4' },
+    }).vars;
+    expect(vars['--tool-item-hover-bg']).toBe('#6272a4');
+  });
+});

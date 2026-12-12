@@ -63,3 +63,24 @@ describe('deriveRoles', () => {
     expect(hex(roles, 'accent')).toBe(hex(base, 'link'));
   });
 });
+
+describe('frozen role additions', () => {
+  it('derives hover, selection, search and diff backgrounds from the palette', () => {
+    const p = resolvePalette({
+      background: '#282A36',
+      foreground: '#F8F8F2',
+      selection: '#44475A',
+      currentLine: '#6272A4',
+      yellow: '#F1FA8C',
+      green: '#50FA7B',
+      red: '#FF5555',
+    });
+    const roles = deriveRoles(p, {});
+    expect(hex(roles, 'surface.hover')).toBe('#6272a4');
+    expect(hex(roles, 'selection')).toBe('#44475a');
+    expect(hex(roles, 'search.highlightActive')).toBe('rgba(241, 250, 140, 0.7)');
+    expect(hex(roles, 'search.highlight')).toBe('rgba(141, 146, 97, 0.5)');
+    expect(hex(roles, 'diff.addedBg')).toBe('rgba(80, 250, 123, 0.15)');
+    expect(hex(roles, 'diff.removedBg')).toBe('rgba(255, 85, 85, 0.15)');
+  });
+});

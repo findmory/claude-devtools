@@ -30,10 +30,10 @@ describe('ConfigManager link choices', () => {
   });
 
   it('fills in the links section for a config saved before it existed', async () => {
-    fs.writeFileSync(configPath, JSON.stringify({ general: { theme: 'dark' } }));
+    fs.writeFileSync(configPath, JSON.stringify({ general: { launchAtLogin: true } }));
     const manager = await load();
     expect(manager.getConfig().links).toEqual({ repoChoices: {}, lastProfileDir: null });
-    expect(manager.getConfig().general.theme).toBe('dark');
+    expect(manager.getConfig().general.launchAtLogin).toBe(true);
   });
 
   it('saves, replaces, and clears a repo choice, and persists it', async () => {

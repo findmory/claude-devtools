@@ -24,3 +24,4 @@ export { normalizeSshAuthMethod } from './api';
 
 // Re-export link profile types (Chrome profile per repository)
 export type * from './linkProfiles';
+export type * from './themes';

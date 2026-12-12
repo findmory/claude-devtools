@@ -1875,7 +1875,7 @@ Report which of the seven checks passed. Include a screenshot of each default th
 
 ## Later plans (outline only)
 
-**Plan 2: Theme files.** `ThemeStore` in main for `~/.claude/claude-devtools-themes/*.json`, using `fileViewWatcher.ts` as the watcher template. Optional `themes?: ThemesAPI` on `ElectronAPI` (browser mode shows built-ins only), with IPC per the spec. `schema.ts` tolerant parser. `importers/vscode.ts` with `jsonc-parser` (new dependency). Import (file dialog, paste) and export (first use of `dialog.showSaveDialog`). Built-ins Dark 2026, Bearded Theme Light (pending license check) and Dracula Classic, with tests that the VS Code-derived built-ins match a fresh import. `useTheme` resolves custom themes as well as built-ins. The General tab theme select lists all themes.
+**Plan 2: Theme files.** `ThemeStore` in main for `~/.claude/claude-devtools-themes/*.json`, using `fileViewWatcher.ts` as the watcher template. Optional `themes?: ThemesAPI` on `ElectronAPI` (browser mode shows built-ins only), with IPC per the spec. `schema.ts` tolerant parser. `importers/vscode.ts` with `jsonc-parser` (new dependency). Import (file dialog, paste) and export (first use of `dialog.showSaveDialog`). Built-ins Dark 2026, Light 2026 (VS Code, MIT; Bearded was dropped as GPL-3.0) and Dracula Classic, with tests that the VS Code-derived built-ins match a fresh import. `useTheme` resolves custom themes as well as built-ins. The General tab theme select lists all themes.
 
 **Plan 3: Appearance tab and typography.** New `appearance` settings tab (`SettingsSection` union, tab array, `SettingsView` branch). The theme select moves there. Theme list with swatches, palette grid, Advanced roles and pinned variables with reset, Duplicate/Rename/Delete/Import/Export, autosave with Revert. Typography: `appearance.typography` config with deep merge in `mergeWithDefaults`, `--font-ui` and `--font-code` variables, Tailwind `fontFamily.sans/mono` pointing at them, font suggestions.
 
@@ -1903,7 +1903,12 @@ Decisions made while executing, and follow-ups the reviews assigned to later pla
 - Task 9: both built-ins set `ansi.*` role overrides to xterm's default palette, so the terminal looks as it did before.
 - Final review: `resolveTheme` drops unsafe pins via `isSafePin` and returns `warnings`. `isDarkBackground` comes from the final `--color-surface`.
 
-**Before Plan 2 (decide with the user)**
+**Decided 12-11-2026 (spec updated): role names, duplicate policy, built-ins**
+- Role names are frozen as in the spec's Layer 2. Add `surface.hover` (from `currentLine`), `selection`, `diff.addedBg`, `diff.removedBg`, `search.highlight` and `search.highlightActive`. Keep the extra roles. `link` stays blue, and the importer copies `textLink.foreground`.
+- Duplicate defaults to "Follow palette" (no pins), with "Exact copy" as the alternative, plus an "Unpin all" banner. Tune derivation to shrink the pin count.
+- Light 2026 (VS Code, MIT) replaces Bearded Theme Light (GPL-3.0).
+
+**Original notes (now resolved by the above)**
 - Role vocabulary differs from the spec: no `selection`, `search.highlight`, `search.highlightActive` or `diff.*` background roles; extra `highlight`, `code.bg`, `card.bg`, `user.*`, `composer.accent`; `link` derives from blue, but the spec says cyan. Freeze names before themes are saved to disk, since the importer table maps onto the spec names.
 - Palette slots `selection` and `currentLine` feed nothing yet.
 

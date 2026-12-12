@@ -24,6 +24,7 @@ Exposed API via `window.electronAPI`, organized by domain:
 | Validation | 2 | `validatePath()`, `validateMentions()` |
 | CLAUDE.md | 3 | `readClaudeMdFiles()`, `readDirectoryClaudeMd()`, `readMentionedFile()` |
 | Config | 16 | `config.get()`, `config.update()`, `config.addTrigger()`, `config.openInEditor()`, `config.pinSession()`, `config.unpinSession()`, etc. |
+| Themes | 10 | `themes.list()`, `themes.importFromFile()`, `themes.onChange()` (optional, Electron only) |
 | Notifications | 9 | `notifications.get()`, `notifications.markRead()`, `notifications.onNew()`, etc. |
 | Utilities | 7 | `openPath()`, `openExternal()`, `onFileChange()`, `onTodoChange()`, `getZoomFactor()`, `onZoomFactorChanged()` |
 | Session | 1 | `session.scrollToLine()` |
