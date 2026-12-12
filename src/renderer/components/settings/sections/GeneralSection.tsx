@@ -1,5 +1,5 @@
 /**
- * GeneralSection - General settings including startup, appearance, browser access, and local Claude root.
+ * GeneralSection - General settings including startup, display, browser access, and local Claude root.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -9,13 +9,6 @@ import { confirm } from '@renderer/components/common/ConfirmDialog';
 import { useStore } from '@renderer/store';
 import { getFullResetState } from '@renderer/store/utils/stateResetHelpers';
 import { MODE_LABELS } from '@renderer/utils/agentModes';
-import {
-  buildThemeOptions,
-  describeImportResult,
-  type ImportMessage,
-  missingThemeNote,
-  themeFileProblems,
-} from '@renderer/utils/themeOptions';
 import { Check, Copy, FolderOpen, Laptop, Loader2, RotateCcw } from 'lucide-react';
 
 import {
@@ -49,7 +42,6 @@ interface GeneralSectionProps {
   readonly onGeneralToggle: (key: keyof AppConfig['general'], value: boolean) => void;
   readonly onDisplayToggle: (key: keyof AppConfig['display'], value: boolean) => void;
   readonly onExpandToolsChange: (tools: string[]) => void;
-  readonly onThemeChange: (themeId: string) => void;
   readonly onDefaultPermissionModeChange: (
     value: SafeConfig['general']['defaultPermissionMode']
   ) => void;
@@ -61,7 +53,6 @@ export const GeneralSection = ({
   onGeneralToggle,
   onDisplayToggle,
   onExpandToolsChange,
-  onThemeChange,
   onDefaultPermissionModeChange,
 }: GeneralSectionProps): React.JSX.Element => {
   const [serverStatus, setServerStatus] = useState<HttpServerStatus>({
@@ -70,31 +61,6 @@ export const GeneralSection = ({
   });
   const [serverLoading, setServerLoading] = useState(false);
   const [copied, setCopied] = useState(false);
-
-  // Themes: built-ins plus files in ~/.claude/claude-devtools-themes/
-  const themeList = useStore((s) => s.themeList);
-  const importThemeFromFile = useStore((s) => s.importThemeFromFile);
-  const themeOptions = useMemo(() => buildThemeOptions(themeList), [themeList]);
-  const themeProblems = useMemo(() => themeFileProblems(themeList), [themeList]);
-  const themesLoaded = useStore((s) => s.themesLoaded);
-  const themesError = useStore((s) => s.themesError);
-  const configuredThemeId = safeConfig.appearance.themeId;
-  const missingNote = useMemo(
-    () => missingThemeNote(configuredThemeId, themeList),
-    [configuredThemeId, themeList]
-  );
-  const [importMessage, setImportMessage] = useState<ImportMessage | null>(null);
-  const [importingTheme, setImportingTheme] = useState(false);
-
-  const handleImportTheme = useCallback(async () => {
-    setImportingTheme(true);
-    try {
-      const result = await importThemeFromFile();
-      setImportMessage(result ? describeImportResult(result) : null);
-    } finally {
-      setImportingTheme(false);
-    }
-  }, [importThemeFromFile]);
 
   // Claude Root state
   const connectionMode = useStore((s) => s.connectionMode);
@@ -347,69 +313,7 @@ export const GeneralSection = ({
         </>
       )}
 
-      <SettingsSectionHeader title="Appearance" />
-      <SettingRow label="Theme" description="Choose your preferred color theme">
-        <div className="flex items-center gap-2">
-          <SettingsSelect
-            value={safeConfig.appearance.themeId}
-            options={themeOptions}
-            onChange={onThemeChange}
-            disabled={saving}
-          />
-          {isElectron && (
-            <button
-              onClick={() => void handleImportTheme()}
-              disabled={importingTheme}
-              className="rounded-md px-3 py-1.5 text-sm transition-colors disabled:opacity-50"
-              style={{
-                backgroundColor: 'var(--color-surface-raised)',
-                color: 'var(--color-text)',
-              }}
-            >
-              {importingTheme ? 'Importing…' : 'Import theme…'}
-            </button>
-          )}
-        </div>
-      </SettingRow>
-      {importMessage && (
-        <div className="py-2 text-xs" role="status">
-          <div
-            className="break-words font-medium"
-            style={{
-              color:
-                importMessage.kind === 'error'
-                  ? 'var(--tool-result-error-text)'
-                  : 'var(--color-text)',
-            }}
-          >
-            {importMessage.title}
-          </div>
-          {importMessage.details.map((line, i) => (
-            <div
-              key={`${i}-${line}`}
-              className="break-words"
-              style={{ color: 'var(--color-text-muted)' }}
-            >
-              {line}
-            </div>
-          ))}
-        </div>
-      )}
-      {themesLoaded && !themesError && api.themes && missingNote && (
-        <div className="break-words py-2 text-xs" style={{ color: 'var(--color-text-muted)' }}>
-          {missingNote}
-        </div>
-      )}
-      {themeProblems.length > 0 && (
-        <div className="py-2 text-xs">
-          {themeProblems.map((problem) => (
-            <div key={problem.id} className="break-words py-0.5">
-              <span style={{ color: 'var(--warning-text)' }}>{problem.name}: </span>
-              <span style={{ color: 'var(--color-text-muted)' }}>{problem.errors.join(' · ')}</span>
-            </div>
-          ))}
-        </div>
-      )}
+      <SettingsSectionHeader title="Display" />
       <SettingRow
         label="Open Claude responses by default"
         description="Open each response when you load a session or a new response arrives"
