@@ -112,7 +112,7 @@ export const createThemeSlice: StateCreator<AppState, [], [], ThemeSlice> = (set
 
   /**
    * Puts a file main just wrote into customThemes. A fetch that started earlier may not
-   * have it yet, so that fetch is dropped. The watcher fetches again after the write.
+   * have it yet, so that fetch is dropped. Callers fetch again after this.
    */
   const storeWritten = (file: ThemeFile, extra: (s: AppState) => Partial<AppState>): void => {
     fetchSeq++;
@@ -133,6 +133,8 @@ export const createThemeSlice: StateCreator<AppState, [], [], ThemeSlice> = (set
       storeWritten(saved, (s) =>
         s.themeDraft === draft ? { themeDraft: null, themeSaveStatus: 'saved' as const } : {}
       );
+      // The watcher event may have been dropped above, so fetch once more after the write
+      void get().fetchThemes();
     } catch (error) {
       logger.error('Failed to save theme:', error);
       if (get().themeDraft === draft) {

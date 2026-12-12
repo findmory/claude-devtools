@@ -107,10 +107,13 @@ describe('themeSlice editing', () => {
     vi.useFakeTimers();
     mockAPI = installMockElectronAPI();
     mockAPI.themes.list.mockResolvedValue(LIST);
-    mockAPI.themes.get.mockImplementation((id: string) =>
-      Promise.resolve(id === 'mine' ? mine : null)
-    );
-    mockAPI.themes.save.mockImplementation((t: ThemeFile) => Promise.resolve(t));
+    // Like main: a saved file is what the next get returns
+    const files = new Map<string, ThemeFile>([['mine', mine]]);
+    mockAPI.themes.get.mockImplementation((id: string) => Promise.resolve(files.get(id) ?? null));
+    mockAPI.themes.save.mockImplementation((t: ThemeFile) => {
+      files.set(t.id, t);
+      return Promise.resolve(t);
+    });
     store = createTestStore();
   });
 
@@ -207,6 +210,26 @@ describe('themeSlice editing', () => {
     const { themeDraft, customThemes } = store.getState();
     expect(activeThemeFile('mine', themeDraft, customThemes)).toEqual(edited);
     expect(store.getState().themesLoading).toBe(false);
+  });
+
+  it('fetches again after a save, so the list is not left stale', async () => {
+    await store.getState().fetchThemes();
+    let finishList: (v: ThemeListEntry[]) => void = () => undefined;
+    mockAPI.themes.list.mockImplementationOnce(
+      () => new Promise<ThemeListEntry[]>((r) => (finishList = r))
+    );
+    const fetching = store.getState().fetchThemes();
+    const callsBefore = mockAPI.themes.list.mock.calls.length;
+    const newer: ThemeListEntry[] = [...LIST, { ...LIST[1], id: 'new', name: 'New' }];
+    mockAPI.themes.list.mockResolvedValue(newer);
+    store.getState().updateThemeDraft({ ...mine, name: 'Edited' });
+    await vi.advanceTimersByTimeAsync(500);
+    finishList(LIST);
+    await fetching;
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mockAPI.themes.list.mock.calls.length).toBeGreaterThan(callsBefore);
+    expect(store.getState().themeList).toEqual(newer);
+    expect(store.getState().themesLoaded).toBe(true);
   });
 
   it('starts a fresh draft and keeps the first snapshot after a save', async () => {
