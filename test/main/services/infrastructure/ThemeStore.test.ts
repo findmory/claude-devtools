@@ -212,4 +212,84 @@ describe('ThemeStore', () => {
     await settle(400);
     expect(onChange).not.toHaveBeenCalled();
   });
+
+  const readJson = (name: string): Record<string, unknown> =>
+    JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')) as Record<string, unknown>;
+
+  it('runs concurrent duplicates one at a time so each gets its own id', async () => {
+    await store.save(mine);
+    const results = await Promise.all(
+      [1, 2, 3, 4].map(() => store.duplicate('mine', 'Copy', 'exact'))
+    );
+    expect(results.every((r) => r.success)).toBe(true);
+    expect(results.map((r) => r.data!.id)).toEqual(['copy', 'copy-2', 'copy-3', 'copy-4']);
+  });
+
+  it('never reuses a temp file name, even within one millisecond', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_700_000_000_000);
+    try {
+      const results = await Promise.all([
+        store.save(mine),
+        store.save({ ...mine, name: 'Mine 2' }),
+      ]);
+      expect(results.every((r) => r.success)).toBe(true);
+    } finally {
+      now.mockRestore();
+    }
+    expect(readJson('mine.json').name).toBe('Mine 2');
+    expect(fs.readdirSync(dir).filter((n) => n.endsWith('.tmp'))).toEqual([]);
+  });
+
+  it('saves a theme without an id under a fresh slug', async () => {
+    await store.save(mine);
+    const { id: _id, ...noId } = mine;
+    const result = await store.save(noId);
+    expect(result.success).toBe(true);
+    expect(result.data!.id).toBe('mine-2');
+    expect(readJson('mine.json').name).toBe('Mine');
+    expect(readJson('mine-2.json').name).toBe('Mine');
+  });
+
+  it('rename keeps keys the parser ignores', async () => {
+    write(
+      'raw.json',
+      JSON.stringify({
+        version: 1,
+        name: 'Raw',
+        palette: { background: '#000000', foreground: '#ffffff' },
+        custom: { keep: true },
+      })
+    );
+    const result = await store.rename('raw', 'Renamed');
+    expect(result.success).toBe(true);
+    expect(result.data!.name).toBe('Renamed');
+    const file = readJson('raw.json');
+    expect(file.name).toBe('Renamed');
+    expect(file.custom).toEqual({ keep: true });
+  });
+
+  it('says "Theme not found" when deleting a missing theme', async () => {
+    expect(await store.delete('nope')).toEqual({ success: false, error: 'Theme not found' });
+  });
+
+  it('finds the path of any listed file, valid id or not', async () => {
+    write('Bad Name.json', '{}');
+    write('default-dark.json', '{}');
+    expect(await store.filePathFor('Bad Name')).toBe(path.join(dir, 'Bad Name.json'));
+    expect(await store.filePathFor('default-dark')).toBe(path.join(dir, 'default-dark.json'));
+    expect(await store.filePathFor('../secret')).toBeNull();
+    expect(await store.filePathFor('missing')).toBeNull();
+  });
+
+  it('re-arms the watcher after the folder is deleted', async () => {
+    const onChange = vi.fn();
+    expect(store.watch(onChange)).toBe(true);
+    fs.rmSync(dir, { recursive: true, force: true });
+    await settle(1500);
+    expect(fs.existsSync(dir)).toBe(true);
+    onChange.mockClear();
+    write('later.json', JSON.stringify(mine));
+    await settle(500);
+    expect(onChange).toHaveBeenCalled();
+  });
 });

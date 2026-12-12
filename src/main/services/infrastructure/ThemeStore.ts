@@ -3,7 +3,8 @@
  *
  * The file name is the theme id. Built-in ids are reserved. Files that can't be read
  * or parsed are listed with their errors and never throw. Writes are atomic
- * (temp file, then rename), and a debounced folder watcher reports changes.
+ * (temp file, then rename) and run one at a time, in call order. A debounced folder
+ * watcher reports changes, and it re-arms itself when the folder is deleted.
  */
 
 import { BUILTIN_THEME_IDS, getBuiltinTheme, isBuiltinThemeId } from '@shared/theme/builtins';
@@ -20,6 +21,7 @@ import type { ThemeDuplicateMode, ThemeFile, ThemeListEntry } from '@shared/them
 
 export const THEMES_DIR = path.join(os.homedir(), '.claude', 'claude-devtools-themes');
 export const THEME_WATCH_DEBOUNCE_MS = 100;
+export const THEME_WATCH_REARM_MS = 1000;
 export const MAX_THEME_FILE_BYTES = 2 * 1024 * 1024;
 const NAME_MAX = 100;
 
@@ -61,6 +63,11 @@ function cleanName(name: unknown): string | null {
 export class ThemeStore {
   private watcher: fs.FSWatcher | null = null;
   private timer: NodeJS.Timeout | null = null;
+  private retryTimer: NodeJS.Timeout | null = null;
+  private onChange: (() => void) | null = null;
+  /** Mutating operations run one at a time, in call order */
+  private queue: Promise<unknown> = Promise.resolve();
+  private tempSeq = 0;
 
   constructor(private readonly dir: string = THEMES_DIR) {}
 
@@ -93,36 +100,17 @@ export class ThemeStore {
   }
 
   /** Validates and writes a custom theme. The id comes from the theme, or a slug of its name. */
-  async save(input: unknown): Promise<ThemeOpResult<ThemeFile>> {
-    const parsed = parseThemeFile(input);
-    if (!parsed.theme || parsed.errors.length > 0) {
-      return fail(parsed.errors.join('; ') || 'Invalid theme');
-    }
-    if (isBuiltinThemeId(parsed.theme.id)) {
-      return fail(`"${parsed.theme.id}" is a built-in theme and can't be overwritten`);
-    }
-    return this.write(parsed.theme);
+  save(input: unknown): Promise<ThemeOpResult<ThemeFile>> {
+    return this.exclusive(() => this.saveNow(input));
   }
 
-  async delete(id: string): Promise<ThemeOpResult<null>> {
-    if (isBuiltinThemeId(id)) return fail(`"${id}" is a built-in theme and can't be deleted`);
-    if (!THEME_ID_RE.test(id)) return fail('Invalid theme id');
-    try {
-      await fs.promises.unlink(this.fileFor(id));
-      return ok(null);
-    } catch (error) {
-      return fail(`Could not delete theme: ${getErrorMessage(error)}`);
-    }
+  delete(id: string): Promise<ThemeOpResult<null>> {
+    return this.exclusive(() => this.deleteNow(id));
   }
 
-  /** Changes the display name only. The id and file name stay the same. */
-  async rename(id: string, name: string): Promise<ThemeOpResult<ThemeFile>> {
-    if (isBuiltinThemeId(id)) return fail(`"${id}" is a built-in theme and can't be renamed`);
-    const newName = cleanName(name);
-    if (!newName) return fail(`Name must be 1 to ${NAME_MAX} characters`);
-    const theme = THEME_ID_RE.test(id) ? (await this.load(id)).theme : undefined;
-    if (!theme) return fail('Theme not found');
-    return this.write({ ...theme, name: newName });
+  /** Changes the display name only. The id, file name and every other key stay the same. */
+  rename(id: string, name: string): Promise<ThemeOpResult<ThemeFile>> {
+    return this.exclusive(() => this.renameNow(id, name));
   }
 
   /**
@@ -130,7 +118,16 @@ export class ThemeStore {
    * follow-palette drops pinned `--` variables so palette edits reach every color.
    * exact keeps everything.
    */
-  async duplicate(
+  duplicate(id: string, name: string, mode: ThemeDuplicateMode): Promise<ThemeOpResult<ThemeFile>> {
+    return this.exclusive(() => this.duplicateNow(id, name, mode));
+  }
+
+  /** Imports native or VS Code text as a new custom theme. */
+  importText(text: string): Promise<ThemeImportResult> {
+    return this.exclusive(() => this.importTextNow(text));
+  }
+
+  private async duplicateNow(
     id: string,
     name: string,
     mode: ThemeDuplicateMode
@@ -154,8 +151,7 @@ export class ThemeStore {
     return this.write(copy);
   }
 
-  /** Imports native or VS Code text as a new custom theme. */
-  async importText(text: string): Promise<ThemeImportResult> {
+  private async importTextNow(text: string): Promise<ThemeImportResult> {
     if (text.length > MAX_THEME_FILE_BYTES) {
       return { ok: false, errors: ['File is larger than 2 MB'], warnings: [] };
     }
@@ -164,6 +160,44 @@ export class ThemeStore {
     const written = await this.write(result.theme);
     if (!written.success) return { ok: false, errors: [written.error!], warnings: result.warnings };
     return result;
+  }
+
+  private async saveNow(input: unknown): Promise<ThemeOpResult<ThemeFile>> {
+    const hasId = isPlainObject(input) && input.id !== undefined;
+    const name = isPlainObject(input) && typeof input.name === 'string' ? input.name : 'theme';
+    const parsed = hasId
+      ? parseThemeFile(input)
+      : parseThemeFile(input, { id: slugifyThemeId(name, await this.takenIds()) });
+    if (!parsed.theme || parsed.errors.length > 0) {
+      return fail(parsed.errors.join('; ') || 'Invalid theme');
+    }
+    if (isBuiltinThemeId(parsed.theme.id)) {
+      return fail(`"${parsed.theme.id}" is a built-in theme and can't be overwritten`);
+    }
+    return this.write(parsed.theme);
+  }
+
+  private async deleteNow(id: string): Promise<ThemeOpResult<null>> {
+    if (isBuiltinThemeId(id)) return fail(`"${id}" is a built-in theme and can't be deleted`);
+    if (!THEME_ID_RE.test(id)) return fail('Invalid theme id');
+    try {
+      await fs.promises.unlink(this.fileFor(id));
+      return ok(null);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return fail('Theme not found');
+      return fail(`Could not delete theme: ${getErrorMessage(error)}`);
+    }
+  }
+
+  private async renameNow(id: string, name: string): Promise<ThemeOpResult<ThemeFile>> {
+    if (isBuiltinThemeId(id)) return fail(`"${id}" is a built-in theme and can't be renamed`);
+    const newName = cleanName(name);
+    if (!newName) return fail(`Name must be 1 to ${NAME_MAX} characters`);
+    const theme = THEME_ID_RE.test(id) ? (await this.load(id)).theme : undefined;
+    const raw = theme ? await this.readRaw(id) : null;
+    if (!theme || !raw) return fail('Theme not found');
+    const written = await this.writeJson(id, { ...raw, name: newName });
+    return written.success ? ok({ ...theme, name: newName }) : fail(written.error!);
   }
 
   async importFile(filePath: string): Promise<ThemeImportResult> {
@@ -194,35 +228,85 @@ export class ThemeStore {
     }
   }
 
+  /**
+   * Absolute path of `<stem>.json` when that exact name is in the folder, else null.
+   * Works for files the store can't load (bad name, built-in name), so the UI can show them.
+   * Only names from the listing match, so a stem can't point outside the folder.
+   */
+  async filePathFor(stem: string): Promise<string | null> {
+    let names: string[];
+    try {
+      names = await fs.promises.readdir(this.dir);
+    } catch {
+      return null;
+    }
+    const name = `${stem}.json`;
+    return names.includes(name) ? path.join(this.dir, name) : null;
+  }
+
   /** Watches the folder. Bursts of changes are reported once. Returns false if it can't watch. */
   watch(onChange: () => void): boolean {
     this.unwatch();
+    this.onChange = onChange;
+    return this.arm();
+  }
+
+  unwatch(): void {
+    this.onChange = null;
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    this.closeWatcher();
+  }
+
+  // ---------------------------------------------------------------------------
+
+  /** Runs `fn` after every earlier exclusive call has settled */
+  private exclusive<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.queue.then(fn, fn);
+    this.queue = run.catch(() => undefined);
+    return run;
+  }
+
+  private arm(): boolean {
+    this.closeWatcher();
     try {
       fs.mkdirSync(this.dir, { recursive: true });
       this.watcher = fs.watch(this.dir, (_eventType, filename) => {
-        if (filename && !filename.endsWith('.json')) return;
+        // A non-JSON name is ignored, unless the folder itself just went away
+        if (filename && !filename.endsWith('.json') && fs.existsSync(this.dir)) return;
         if (this.timer) clearTimeout(this.timer);
-        this.timer = setTimeout(() => {
-          this.timer = null;
-          onChange();
-        }, THEME_WATCH_DEBOUNCE_MS);
+        this.timer = setTimeout(() => this.fire(), THEME_WATCH_DEBOUNCE_MS);
       });
     } catch {
       this.watcher = null;
       return false;
     }
-    this.watcher.on('error', () => this.unwatch());
+    this.watcher.on('error', () => this.rearmLater());
     return true;
   }
 
-  unwatch(): void {
+  private fire(): void {
+    this.timer = null;
+    if (!fs.existsSync(this.dir)) this.rearmLater();
+    this.onChange?.();
+  }
+
+  /** Tries again until the folder can be watched, while someone is still listening */
+  private rearmLater(): void {
+    this.closeWatcher();
+    if (this.retryTimer || !this.onChange) return;
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      if (this.onChange && !this.arm()) this.rearmLater();
+    }, THEME_WATCH_REARM_MS);
+  }
+
+  private closeWatcher(): void {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
     this.watcher?.close();
     this.watcher = null;
   }
-
-  // ---------------------------------------------------------------------------
 
   private fileFor(id: string): string {
     return path.join(this.dir, `${id}.json`);
@@ -281,14 +365,30 @@ export class ThemeStore {
     return { id, theme: parsed.theme, problems };
   }
 
+  /** The file's JSON object as written, or null */
+  private async readRaw(id: string): Promise<Record<string, unknown> | null> {
+    try {
+      const json: unknown = JSON.parse(await fs.promises.readFile(this.fileFor(id), 'utf8'));
+      return isPlainObject(json) ? json : null;
+    } catch {
+      return null;
+    }
+  }
+
   private async write(theme: ThemeFile): Promise<ThemeOpResult<ThemeFile>> {
-    const target = this.fileFor(theme.id);
-    const temp = path.join(this.dir, `.${theme.id}.${process.pid}.${Date.now()}.tmp`);
+    const written = await this.writeJson(theme.id, theme);
+    return written.success ? ok(theme) : fail(written.error!);
+  }
+
+  private async writeJson(id: string, value: unknown): Promise<ThemeOpResult<null>> {
+    const target = this.fileFor(id);
+    this.tempSeq += 1;
+    const temp = path.join(this.dir, `.${id}.${process.pid}.${Date.now()}.${this.tempSeq}.tmp`);
     try {
       await fs.promises.mkdir(this.dir, { recursive: true });
-      await fs.promises.writeFile(temp, JSON.stringify(theme, null, 2) + '\n', 'utf8');
+      await fs.promises.writeFile(temp, JSON.stringify(value, null, 2) + '\n', 'utf8');
       await fs.promises.rename(temp, target);
-      return ok(theme);
+      return ok(null);
     } catch (error) {
       await fs.promises.rm(temp, { force: true }).catch(() => undefined);
       return fail(`Could not save theme: ${getErrorMessage(error)}`);
