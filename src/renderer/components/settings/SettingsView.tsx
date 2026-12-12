@@ -3,7 +3,7 @@
  * Provides UI for managing notifications, display settings, and advanced options.
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { useStore } from '@renderer/store';
 import { Loader2 } from 'lucide-react';
@@ -58,6 +58,14 @@ export const SettingsView = (): React.JSX.Element | null => {
     setOptimisticConfig,
     updateConfig,
   });
+
+  // Save a pending edit and forget the draft when Settings closes
+  useEffect(
+    () => () => {
+      void useStore.getState().endThemeEditing();
+    },
+    []
+  );
 
   // Loading state
   if (loading) {

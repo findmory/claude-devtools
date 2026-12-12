@@ -1,9 +1,10 @@
 /**
  * AppearanceSection - Settings → Appearance: themes, the theme editor and fonts.
  * The only store-connected part of the tab. The editor always edits the active theme.
+ * SettingsView ends theme editing when Settings closes, so Revert survives tab switches.
  */
 
-import { useEffect, useMemo } from 'react';
+import { useMemo } from 'react';
 
 import { api } from '@renderer/api';
 import { activeThemeFile } from '@renderer/hooks/useTheme';
@@ -47,14 +48,6 @@ export const AppearanceSection = ({
   const usable = useMemo(() => themeList.filter((e) => e.swatches.length > 0), [themeList]);
   const missingNote = useMemo(() => missingThemeNote(themeId, themeList), [themeId, themeList]);
   const canEditFiles = api.themes !== undefined;
-
-  // Save a pending edit and forget the draft when Settings closes
-  useEffect(
-    () => () => {
-      void useStore.getState().endThemeEditing();
-    },
-    []
-  );
 
   return (
     <div>
