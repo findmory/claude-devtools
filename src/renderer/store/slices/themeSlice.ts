@@ -310,6 +310,12 @@ export const createThemeSlice: StateCreator<AppState, [], [], ThemeSlice> = (set
     deleteTheme: async (id) => {
       const themes = api.themes;
       if (!themes) return NO_THEMES_API;
+      // Stop a pending autosave of this theme, or it could write the file again after the delete
+      const heldBack = get().themeDraft?.id === id && get().themeSaveStatus === 'pending';
+      if (heldBack) {
+        clearSaveTimer();
+        set({ themeSaveStatus: 'idle' });
+      }
       // A running write must finish first, or it could bring the theme back into the list
       if (inflight) await inflight;
       const result = await attempt(async () => {
@@ -319,6 +325,10 @@ export const createThemeSlice: StateCreator<AppState, [], [], ThemeSlice> = (set
       if (result.ok) {
         forget(id);
         void get().fetchThemes();
+      } else if (heldBack && get().themeDraft?.id === id && get().themeSaveStatus === 'idle') {
+        // The delete failed, so the held back edit still needs saving
+        set({ themeSaveStatus: 'pending' });
+        void get().flushThemeSave();
       }
       return result;
     },

@@ -225,4 +225,20 @@ describe('themeSlice editing', () => {
     expect(store.getState().themeDraft).toBeNull();
     expect(store.getState().themeRevertSnapshots).toEqual({});
   });
+
+  it('does not let an armed autosave re-create a deleted theme', async () => {
+    await store.getState().fetchThemes();
+    let finishDelete: () => void = () => undefined;
+    mockAPI.themes.delete.mockImplementationOnce(
+      () => new Promise<void>((r) => (finishDelete = r))
+    );
+    store.getState().updateThemeDraft({ ...mine, name: 'X' });
+    const deleting = store.getState().deleteTheme('mine');
+    await vi.advanceTimersByTimeAsync(500);
+    finishDelete();
+    await deleting;
+    expect(mockAPI.themes.save).not.toHaveBeenCalled();
+    expect(store.getState().customThemes.some((t) => t.id === 'mine')).toBe(false);
+    expect(store.getState().themeDraft).toBeNull();
+  });
 });
