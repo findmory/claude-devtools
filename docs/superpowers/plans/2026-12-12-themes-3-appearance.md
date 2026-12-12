@@ -4637,6 +4637,8 @@ git commit -m "docs(theme): Appearance tab docs and Plan 3 carry-over"
 
 ### Decisions made during execution
 
+- **A save clears the draft.** After an autosave the app paints the saved file again, so hand edits show up even while a Settings tab stays open in the background. Each save also refetches the list. Duplicate adds the copy to the list before it is activated. (Final review fix.)
+
 - **Editing ends when Settings closes, not on a tab switch.** The plan's Task 6 code put the `endThemeEditing()` unmount effect in `AppearanceSection`. That reset the Revert baseline whenever you switched Settings tabs, which breaks the spec ("Revert restores the theme as it was when Settings opened"). The effect now lives in `SettingsView`.
 - **Deleting a theme cancels its pending autosave first.** `deleteTheme` clears the 500 ms timer and moves the status off `pending` before its first await, so a late save cannot re-create the file. If the delete fails, the edit is saved again.
 - **Extra race hardening in the theme slice**, beyond the plan: in-flight save tracking (`flushThemeSave` and `deleteTheme` wait for it), `forget` also drops the theme from `customThemes`, Revert saves another theme's pending draft first, and rename also renames the Revert snapshot.
@@ -4661,4 +4663,6 @@ Deferred from task reviews (full list in the SDD ledger, triaged by the final re
 - A draft in error status is dropped without notice when you edit another theme.
 - Drop import ignores the busy state, blocks text drops into inputs, and adds one lint warning (16 total).
 - `PaletteEditor` fields are keyed by slot only, so invalid text can carry over to another theme with the same color.
+- Revert's snapshot is taken at the first edit of a visit. A hand edit that lands later in the same visit is not part of it, so Revert would restore the older version over it.
+- Final review minors: two Settings tabs share one draft, an edit in the last 500 ms before quit is not saved, dragging the color picker repaints on every tick, a safe but invalid font name falls back to serif, and the picker marks Default Dark when the configured file is missing.
 - No tests yet for several `AppearanceSection` handlers (delete switches to Default Dark, duplicate activates the copy, browser mode hides file actions).
