@@ -155,3 +155,31 @@ describe('isSafePin balance', () => {
     }
   });
 });
+
+describe('new roles feed existing variables', () => {
+  it('routes hover, search and diff roles to their variables', () => {
+    const vars = resolveTheme({
+      ...dracula,
+      roles: {
+        'surface.hover': '#010203',
+        'search.highlight': '#111111',
+        'search.highlightActive': '#222222',
+        'diff.addedBg': '#00ff0022',
+        'diff.removedBg': '#ff000022',
+      },
+    }).vars;
+    expect(vars['--tool-item-hover-bg']).toBe('#010203');
+    expect(vars['--highlight-bg-inactive']).toBe('#111111');
+    expect(vars['--highlight-bg']).toBe('#222222');
+    expect(vars['--diff-added-bg']).toBe('rgba(0, 255, 0, 0.133)');
+    expect(vars['--diff-removed-bg']).toBe('rgba(255, 0, 0, 0.133)');
+  });
+
+  it('makes palette currentLine visible through the hover background', () => {
+    const vars = resolveTheme({
+      ...dracula,
+      palette: { ...dracula.palette, currentLine: '#6272A4' },
+    }).vars;
+    expect(vars['--tool-item-hover-bg']).toBe('#6272a4');
+  });
+});
