@@ -7,13 +7,22 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { api } from '@renderer/api';
 import { useStore } from '@renderer/store';
-import { DEFAULT_THEME_ID, resolveThemeById } from '@shared/theme/builtins';
+import { DEFAULT_THEME_ID } from '@shared/theme/builtins';
+import { isValidThemeId } from '@shared/theme/ids';
 import { useShallow } from 'zustand/react/shallow';
 
 import type { AppConfig } from '@renderer/types/data';
 
 // Get the setState function from the store to update appConfig globally
 const setStoreState = useStore.setState;
+
+/**
+ * Keep a well-formed configured theme id, custom ids included. A valid id that no longer
+ * exists falls back to Default Dark at apply time.
+ */
+export function normalizeThemeId(id: unknown): string {
+  return isValidThemeId(id) ? id : DEFAULT_THEME_ID;
+}
 
 /** Repository item for ignored repositories list */
 export interface RepositoryDropdownItem {
@@ -167,7 +176,7 @@ export function useSettingsConfig(): UseSettingsConfigReturn {
         defaultPermissionMode: displayConfig?.general?.defaultPermissionMode ?? 'settings',
       },
       appearance: {
-        themeId: resolveThemeById(displayConfig?.appearance?.themeId ?? DEFAULT_THEME_ID).id,
+        themeId: normalizeThemeId(displayConfig?.appearance?.themeId),
       },
       notifications: {
         enabled: displayConfig?.notifications?.enabled ?? true,
