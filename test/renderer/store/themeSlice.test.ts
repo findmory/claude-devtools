@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { activeThemeFile } from '../../../src/renderer/hooks/useTheme';
 import { installMockElectronAPI, type MockElectronAPI } from '../../mocks/electronAPI';
 
 import { createTestStore, type TestStore } from './storeTestUtils';
@@ -158,6 +159,90 @@ describe('themeSlice editing', () => {
     expect(mockAPI.themes.save.mock.calls[0][0].palette.red).toBe('#330000');
   });
 
+  it('clears the draft after a save, so a hand edit to the file shows', async () => {
+    await store.getState().fetchThemes();
+    const edited = { ...mine, palette: { ...mine.palette, red: '#ff0000' } };
+    store.getState().updateThemeDraft(edited);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(store.getState().themeDraft).toBeNull();
+    expect(store.getState().themeSaveStatus).toBe('saved');
+
+    const handEdited = { ...mine, palette: { ...mine.palette, red: '#00ff00' } };
+    mockAPI.themes.get.mockResolvedValue(handEdited);
+    await store.getState().fetchThemes();
+    const { themeDraft, customThemes } = store.getState();
+    expect(activeThemeFile('mine', themeDraft, customThemes)).toEqual(handEdited);
+  });
+
+  it('keeps the draft when a newer edit arrived during the save', async () => {
+    await store.getState().fetchThemes();
+    let finishSave: (t: ThemeFile) => void = () => undefined;
+    mockAPI.themes.save.mockImplementationOnce(
+      () => new Promise<ThemeFile>((r) => (finishSave = r))
+    );
+    const first = { ...mine, name: 'First' };
+    store.getState().updateThemeDraft(first);
+    await vi.advanceTimersByTimeAsync(500);
+    const second = { ...mine, name: 'Second' };
+    store.getState().updateThemeDraft(second);
+    finishSave(first);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.getState().themeDraft).toEqual(second);
+    expect(store.getState().themeSaveStatus).toBe('pending');
+  });
+
+  it('ignores a fetch that started before a save and finished after it', async () => {
+    await store.getState().fetchThemes();
+    let finishList: (v: ThemeListEntry[]) => void = () => undefined;
+    mockAPI.themes.list.mockImplementationOnce(
+      () => new Promise<ThemeListEntry[]>((r) => (finishList = r))
+    );
+    const fetching = store.getState().fetchThemes();
+    const edited = { ...mine, name: 'Edited' };
+    store.getState().updateThemeDraft(edited);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(store.getState().themeDraft).toBeNull();
+    finishList(LIST);
+    await fetching;
+    const { themeDraft, customThemes } = store.getState();
+    expect(activeThemeFile('mine', themeDraft, customThemes)).toEqual(edited);
+    expect(store.getState().themesLoading).toBe(false);
+  });
+
+  it('starts a fresh draft and keeps the first snapshot after a save', async () => {
+    await store.getState().fetchThemes();
+    store.getState().updateThemeDraft({ ...mine, name: 'One' });
+    await vi.advanceTimersByTimeAsync(500);
+    store.getState().updateThemeDraft({ ...mine, name: 'Two' });
+    expect(store.getState().themeDraft?.name).toBe('Two');
+    expect(store.getState().themeSaveStatus).toBe('pending');
+    expect(store.getState().themeRevertSnapshots.mine).toEqual(mine);
+  });
+
+  it('reverts to the pre-edit theme after the draft was cleared by a save', async () => {
+    await store.getState().fetchThemes();
+    store.getState().updateThemeDraft({ ...mine, name: 'Changed' });
+    await vi.advanceTimersByTimeAsync(500);
+    expect(store.getState().themeDraft).toBeNull();
+    await store.getState().revertThemeEdits('mine');
+    expect(mockAPI.themes.save).toHaveBeenLastCalledWith(mine);
+    const { themeDraft, customThemes } = store.getState();
+    expect(activeThemeFile('mine', themeDraft, customThemes)).toEqual(mine);
+    expect(store.getState().themeSaveStatus).toBe('saved');
+  });
+
+  it('lists a duplicate before duplicateTheme returns', async () => {
+    await store.getState().fetchThemes();
+    const copy = { ...mine, id: 'mine-copy', name: 'Mine copy' };
+    mockAPI.themes.duplicate.mockResolvedValueOnce(copy);
+    // The refetch after the duplicate never finishes
+    mockAPI.themes.list.mockImplementation(() => new Promise<ThemeListEntry[]>(() => undefined));
+    const result = await store.getState().duplicateTheme('mine', 'Mine copy', 'follow-palette');
+    expect(result.ok).toBe(true);
+    expect(store.getState().customThemes).toContainEqual(copy);
+    expect(activeThemeFile('mine-copy', null, store.getState().customThemes)).toEqual(copy);
+  });
+
   it('never drafts a built-in theme', () => {
     store.getState().updateThemeDraft({ ...mine, id: 'default-dark' });
     expect(store.getState().themeDraft).toBeNull();
@@ -168,8 +253,9 @@ describe('themeSlice editing', () => {
     store.getState().updateThemeDraft({ ...mine, name: 'Changed' });
     store.getState().updateThemeDraft({ ...mine, name: 'Changed again' });
     await store.getState().revertThemeEdits('mine');
-    expect(store.getState().themeDraft).toEqual(mine);
     expect(mockAPI.themes.save).toHaveBeenLastCalledWith(mine);
+    const { themeDraft, customThemes } = store.getState();
+    expect(activeThemeFile('mine', themeDraft, customThemes)).toEqual(mine);
   });
 
   it('reports a failed save and keeps the draft', async () => {
@@ -201,8 +287,10 @@ describe('themeSlice editing', () => {
     expect(mockAPI.themes.save.mock.invocationCallOrder[0]).toBeLessThan(
       mockAPI.themes.rename.mock.invocationCallOrder[0]
     );
-    expect(store.getState().themeDraft?.name).toBe('New');
-    expect(store.getState().themeDraft?.palette.red).toBe('#ff0000');
+    const { themeDraft, customThemes } = store.getState();
+    const painted = activeThemeFile('mine', themeDraft, customThemes);
+    expect(painted.name).toBe('New');
+    expect(painted.palette.red).toBe('#ff0000');
   });
 
   it('turns action errors into results', async () => {

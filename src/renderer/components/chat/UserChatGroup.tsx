@@ -62,7 +62,7 @@ function highlightTextNode(text: string, validatedPaths: Record<string, boolean>
             padding: '0.125rem 0.375rem',
             borderRadius: '0.25rem',
             border: '1px solid var(--chat-user-tag-border)',
-            fontFamily: 'var(--font-code)',
+            fontFamily: 'var(--font-code, monospace)',
             fontSize: '0.8125em',
           }}
         >

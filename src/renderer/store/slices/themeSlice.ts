@@ -6,7 +6,7 @@
  * resolve the theme themselves.
  *
  * `themeDraft` holds live edits of one custom theme. useApplyTheme paints it over the saved
- * file. Edits are written after a short pause. The first version of each edited theme is kept
+ * file. Edits are written after a short pause, and the draft is dropped once its write lands. The first version of each edited theme is kept
  * so Revert can restore it.
  */
 
@@ -110,16 +110,29 @@ export const createThemeSlice: StateCreator<AppState, [], [], ThemeSlice> = (set
     if (inflight === done) inflight = null;
   };
 
+  /**
+   * Puts a file main just wrote into customThemes. A fetch that started earlier may not
+   * have it yet, so that fetch is dropped. The watcher fetches again after the write.
+   */
+  const storeWritten = (file: ThemeFile, extra: (s: AppState) => Partial<AppState>): void => {
+    fetchSeq++;
+    set((s) => ({
+      customThemes: [...s.customThemes.filter((t) => t.id !== file.id), file],
+      themesLoading: false,
+      ...extra(s),
+    }));
+  };
+
   const writeDraft = async (
     themes: NonNullable<typeof api.themes>,
     draft: ThemeFile
   ): Promise<void> => {
     try {
       const saved = await themes.save(draft);
-      set((s) => ({
-        customThemes: [...s.customThemes.filter((t) => t.id !== saved.id), saved],
-        ...(s.themeDraft === draft ? { themeSaveStatus: 'saved' as const } : {}),
-      }));
+      // A saved draft is dropped, so hand edits to the file show up again
+      storeWritten(saved, (s) =>
+        s.themeDraft === draft ? { themeDraft: null, themeSaveStatus: 'saved' as const } : {}
+      );
     } catch (error) {
       logger.error('Failed to save theme:', error);
       if (get().themeDraft === draft) {
@@ -279,7 +292,11 @@ export const createThemeSlice: StateCreator<AppState, [], [], ThemeSlice> = (set
       if (!themes) return NO_THEMES_API;
       await get().flushThemeSave();
       const result = await attempt(() => themes.duplicate(id, name, mode));
-      if (result.ok) void get().fetchThemes();
+      if (result.ok) {
+        // The caller activates the copy next, so it must be listed now
+        storeWritten(result.data, () => ({}));
+        void get().fetchThemes();
+      }
       return result;
     },
 
