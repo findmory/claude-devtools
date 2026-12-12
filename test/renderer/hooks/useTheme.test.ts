@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { isThemeReady, runThemeEffect, syncTheme } from '../../../src/renderer/hooks/useTheme';
+import {
+  activeThemeFile,
+  isThemeReady,
+  runThemeEffect,
+  syncTheme,
+} from '../../../src/renderer/hooks/useTheme';
 import { THEME_CSS_CACHE_KEY, THEME_STYLE_ID } from '../../../src/renderer/utils/applyTheme';
 import { findTheme, resolveThemeById } from '../../../src/shared/theme/builtins';
 import { buildThemeCss } from '../../../src/shared/theme/resolve';
@@ -149,5 +154,14 @@ describe('runThemeEffect', () => {
       (v) => calls.push(v)
     );
     expect(calls).toEqual([false]);
+  });
+});
+
+describe('activeThemeFile', () => {
+  it('prefers the draft of the active theme', () => {
+    const draft = { ...custom, name: 'Draft' };
+    expect(activeThemeFile('mine', draft, [custom])).toBe(draft);
+    expect(activeThemeFile('mine', null, [custom])).toBe(custom);
+    expect(activeThemeFile('default-light', draft, [custom]).id).toBe('default-light');
   });
 });

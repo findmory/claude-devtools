@@ -83,6 +83,15 @@ export function runThemeEffect(
   };
 }
 
+/** The theme to paint: the live draft when it belongs to the active theme, else the saved file */
+export function activeThemeFile(
+  themeId: string,
+  draft: ThemeFile | null,
+  custom: readonly ThemeFile[]
+): ThemeFile {
+  return draft?.id === themeId ? draft : findTheme(themeId, custom);
+}
+
 /** Read the active theme id and its light/dark hint. Cheap: nothing is resolved here. */
 export function useTheme(): { themeId: string; isDark: boolean } {
   const themeId = useActiveThemeId();
@@ -92,15 +101,17 @@ export function useTheme(): { themeId: string; isDark: boolean } {
 
 /** Apply the active theme to the document. Call once, in App. */
 export function useApplyTheme(): void {
-  const { appConfig, fetchConfig, customThemes, themesLoaded, setActiveThemeIsDark } = useStore(
-    useShallow((s) => ({
-      appConfig: s.appConfig,
-      fetchConfig: s.fetchConfig,
-      customThemes: s.customThemes,
-      themesLoaded: s.themesLoaded,
-      setActiveThemeIsDark: s.setActiveThemeIsDark,
-    }))
-  );
+  const { appConfig, fetchConfig, customThemes, themeDraft, themesLoaded, setActiveThemeIsDark } =
+    useStore(
+      useShallow((s) => ({
+        appConfig: s.appConfig,
+        fetchConfig: s.fetchConfig,
+        customThemes: s.customThemes,
+        themeDraft: s.themeDraft,
+        themesLoaded: s.themesLoaded,
+        setActiveThemeIsDark: s.setActiveThemeIsDark,
+      }))
+    );
   const themeId = useActiveThemeId();
   const rawTypography = useStore((s) => s.appConfig?.appearance?.typography);
   const typography = useMemo(() => sanitizeTypography(rawTypography), [rawTypography]);
@@ -109,7 +120,10 @@ export function useApplyTheme(): void {
     if (!appConfig) void fetchConfig();
   }, [appConfig, fetchConfig]);
 
-  const theme = useMemo(() => findTheme(themeId, customThemes), [themeId, customThemes]);
+  const theme = useMemo(
+    () => activeThemeFile(themeId, themeDraft, customThemes),
+    [themeId, themeDraft, customThemes]
+  );
   const ready = isThemeReady(themeId, appConfig !== null, themesLoaded);
   const hasAppliedRef = useRef(false);
 

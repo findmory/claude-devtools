@@ -97,3 +97,132 @@ describe('themeSlice in browser mode', () => {
     expect(await store.getState().importThemeFromFile()).toBeNull();
   });
 });
+
+describe('themeSlice editing', () => {
+  let store: TestStore;
+  let mockAPI: MockElectronAPI;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    mockAPI = installMockElectronAPI();
+    mockAPI.themes.list.mockResolvedValue(LIST);
+    mockAPI.themes.get.mockImplementation((id: string) =>
+      Promise.resolve(id === 'mine' ? mine : null)
+    );
+    mockAPI.themes.save.mockImplementation((t: ThemeFile) => Promise.resolve(t));
+    store = createTestStore();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('ignores a fetch response that a newer fetch overtook', async () => {
+    let resolveFirst: (v: ThemeListEntry[]) => void = () => undefined;
+    mockAPI.themes.list
+      .mockImplementationOnce(() => new Promise((r) => (resolveFirst = r)))
+      .mockResolvedValueOnce(LIST);
+    const first = store.getState().fetchThemes();
+    await store.getState().fetchThemes();
+    resolveFirst([LIST[0]]);
+    await first;
+    expect(store.getState().themeList).toEqual(LIST);
+  });
+
+  it('autosaves the draft after 500 ms and keeps the original for Revert', async () => {
+    await store.getState().fetchThemes();
+    const edited = { ...mine, palette: { ...mine.palette, red: '#ff0000' } };
+    store.getState().updateThemeDraft(edited);
+    expect(store.getState().themeDraft).toEqual(edited);
+    expect(store.getState().themeSaveStatus).toBe('pending');
+    expect(store.getState().themeRevertSnapshots.mine).toEqual(mine);
+
+    await vi.advanceTimersByTimeAsync(499);
+    expect(mockAPI.themes.save).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(mockAPI.themes.save).toHaveBeenCalledTimes(1);
+    expect(mockAPI.themes.save).toHaveBeenCalledWith(edited);
+    expect(store.getState().themeSaveStatus).toBe('saved');
+    expect(store.getState().customThemes).toContainEqual(edited);
+  });
+
+  it('saves once for a burst of edits', async () => {
+    await store.getState().fetchThemes();
+    for (const red of ['#110000', '#220000', '#330000']) {
+      store.getState().updateThemeDraft({ ...mine, palette: { ...mine.palette, red } });
+      await vi.advanceTimersByTimeAsync(100);
+    }
+    await vi.advanceTimersByTimeAsync(500);
+    expect(mockAPI.themes.save).toHaveBeenCalledTimes(1);
+    expect(mockAPI.themes.save.mock.calls[0][0].palette.red).toBe('#330000');
+  });
+
+  it('never drafts a built-in theme', () => {
+    store.getState().updateThemeDraft({ ...mine, id: 'default-dark' });
+    expect(store.getState().themeDraft).toBeNull();
+  });
+
+  it('reverts to the theme as it was before the first edit', async () => {
+    await store.getState().fetchThemes();
+    store.getState().updateThemeDraft({ ...mine, name: 'Changed' });
+    store.getState().updateThemeDraft({ ...mine, name: 'Changed again' });
+    await store.getState().revertThemeEdits('mine');
+    expect(store.getState().themeDraft).toEqual(mine);
+    expect(mockAPI.themes.save).toHaveBeenLastCalledWith(mine);
+  });
+
+  it('reports a failed save and keeps the draft', async () => {
+    await store.getState().fetchThemes();
+    mockAPI.themes.save.mockRejectedValueOnce(new Error('disk full'));
+    store.getState().updateThemeDraft({ ...mine, name: 'X' });
+    await store.getState().flushThemeSave();
+    expect(store.getState().themeSaveStatus).toBe('error');
+    expect(store.getState().themeSaveError).toBe('disk full');
+    expect(store.getState().themeDraft?.name).toBe('X');
+  });
+
+  it('flushes and clears everything when editing ends', async () => {
+    await store.getState().fetchThemes();
+    store.getState().updateThemeDraft({ ...mine, name: 'X' });
+    await store.getState().endThemeEditing();
+    expect(mockAPI.themes.save).toHaveBeenCalledTimes(1);
+    expect(store.getState().themeDraft).toBeNull();
+    expect(store.getState().themeRevertSnapshots).toEqual({});
+    expect(store.getState().themeSaveStatus).toBe('idle');
+  });
+
+  it('saves a pending draft before renaming, then renames the draft too', async () => {
+    await store.getState().fetchThemes();
+    mockAPI.themes.rename.mockResolvedValue({ ...mine, name: 'New' });
+    store.getState().updateThemeDraft({ ...mine, palette: { ...mine.palette, red: '#ff0000' } });
+    const result = await store.getState().renameTheme('mine', 'New');
+    expect(result.ok).toBe(true);
+    expect(mockAPI.themes.save.mock.invocationCallOrder[0]).toBeLessThan(
+      mockAPI.themes.rename.mock.invocationCallOrder[0]
+    );
+    expect(store.getState().themeDraft?.name).toBe('New');
+    expect(store.getState().themeDraft?.palette.red).toBe('#ff0000');
+  });
+
+  it('turns action errors into results', async () => {
+    mockAPI.themes.delete.mockRejectedValueOnce(new Error('Theme not found'));
+    expect(await store.getState().deleteTheme('gone')).toEqual({
+      ok: false,
+      error: 'Theme not found',
+    });
+    mockAPI.themes.duplicate.mockResolvedValueOnce({ ...mine, id: 'mine-copy' });
+    expect(await store.getState().duplicateTheme('mine', 'Mine copy', 'follow-palette')).toEqual({
+      ok: true,
+      data: { ...mine, id: 'mine-copy' },
+    });
+  });
+
+  it('drops the draft and snapshot of a deleted theme', async () => {
+    await store.getState().fetchThemes();
+    store.getState().updateThemeDraft({ ...mine, name: 'X' });
+    await store.getState().deleteTheme('mine');
+    expect(store.getState().themeDraft).toBeNull();
+    expect(store.getState().themeRevertSnapshots).toEqual({});
+  });
+});
