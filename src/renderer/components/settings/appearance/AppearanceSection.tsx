@@ -22,6 +22,8 @@ import { useShallow } from 'zustand/react/shallow';
 
 import { SettingsSectionHeader } from '../components';
 
+import { EditorStatus } from './EditorStatus';
+import { PaletteEditor } from './PaletteEditor';
 import { ThemeActions } from './ThemeActions';
 import { ThemePicker } from './ThemePicker';
 import { ThemeProblems } from './ThemeProblems';
@@ -47,6 +49,11 @@ export const AppearanceSection = ({
     themeList,
     customThemes,
     themeDraft,
+    themeSaveStatus,
+    themeSaveError,
+    themeRevertSnapshots,
+    updateThemeDraft,
+    revertThemeEdits,
     themesLoaded,
     themesError,
     duplicateTheme,
@@ -61,6 +68,11 @@ export const AppearanceSection = ({
       themeList: s.themeList,
       customThemes: s.customThemes,
       themeDraft: s.themeDraft,
+      themeSaveStatus: s.themeSaveStatus,
+      themeSaveError: s.themeSaveError,
+      themeRevertSnapshots: s.themeRevertSnapshots,
+      updateThemeDraft: s.updateThemeDraft,
+      revertThemeEdits: s.revertThemeEdits,
       themesLoaded: s.themesLoaded,
       themesError: s.themesError,
       duplicateTheme: s.duplicateTheme,
@@ -84,6 +96,8 @@ export const AppearanceSection = ({
   const [busy, setBusy] = useState(false);
   const problems = useMemo(() => themeFileProblems(themeList), [themeList]);
   const builtIn = isBuiltinThemeId(theme.id);
+  // A missing theme file falls back to Default Dark: theme.id differs from themeId, so not editable
+  const editable = canEditFiles && theme.id === themeId && !builtIn;
 
   /** Runs one action at a time and shows its message */
   const run = useCallback(async (action: () => Promise<ImportMessage | null>) => {
@@ -169,6 +183,7 @@ export const AppearanceSection = ({
       />
       {canEditFiles && (
         <ThemeActions
+          key={theme.id}
           theme={theme}
           builtIn={builtIn}
           busy={busy || saving}
@@ -208,6 +223,16 @@ export const AppearanceSection = ({
         </div>
       )}
       <ThemeProblems problems={problems} canReveal={canEditFiles} onReveal={handleReveal} />
+      <SettingsSectionHeader title="Palette" />
+      <EditorStatus
+        builtIn={builtIn}
+        canEditFiles={canEditFiles}
+        status={themeSaveStatus}
+        error={themeSaveError}
+        canRevert={editable && theme.id in themeRevertSnapshots}
+        onRevert={() => void revertThemeEdits(theme.id)}
+      />
+      <PaletteEditor theme={theme} readOnly={!editable} onChange={updateThemeDraft} />
     </div>
   );
 };
