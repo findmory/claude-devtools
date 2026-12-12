@@ -51,6 +51,35 @@ export function syncTheme(
   return { applied: true, transitioning, isDark: resolved.isDarkBackground };
 }
 
+/**
+ * Body of the apply effect. The returned cleanup always clears the removal timer and the
+ * `theme-transitioning` class, so a re-run inside the transition window (for example a
+ * same-CSS refetch) can never leave the class on. A real change re-adds it via `syncTheme`.
+ * The store is written only when the light/dark value differs.
+ */
+export function runThemeEffect(
+  theme: ThemeFile,
+  ready: boolean,
+  hasApplied: boolean,
+  getIsDark: () => boolean,
+  setIsDark: (isDark: boolean) => void,
+  doc: Document = document
+): { applied: boolean; cleanup: () => void } {
+  const result = syncTheme(theme, ready, hasApplied, doc);
+  if (!result.applied) return { applied: false, cleanup: () => undefined };
+  if (getIsDark() !== result.isDark) setIsDark(result.isDark);
+  const timer = result.transitioning
+    ? setTimeout(() => doc.body.classList.remove('theme-transitioning'), TRANSITION_MS)
+    : undefined;
+  return {
+    applied: true,
+    cleanup: () => {
+      if (timer !== undefined) clearTimeout(timer);
+      doc.body.classList.remove('theme-transitioning');
+    },
+  };
+}
+
 /** Read the active theme id and its light/dark hint. Cheap: nothing is resolved here. */
 export function useTheme(): { themeId: string; isDark: boolean } {
   const themeId = useActiveThemeId();
@@ -80,15 +109,14 @@ export function useApplyTheme(): void {
   const hasAppliedRef = useRef(false);
 
   useEffect(() => {
-    const result = syncTheme(theme, ready, hasAppliedRef.current);
-    if (!result.applied) return;
-    hasAppliedRef.current = true;
-    setActiveThemeIsDark(result.isDark);
-    if (!result.transitioning) return;
-    const timer = setTimeout(
-      () => document.body.classList.remove('theme-transitioning'),
-      TRANSITION_MS
+    const run = runThemeEffect(
+      theme,
+      ready,
+      hasAppliedRef.current,
+      () => useStore.getState().activeThemeIsDark,
+      setActiveThemeIsDark
     );
-    return () => clearTimeout(timer);
+    if (run.applied) hasAppliedRef.current = true;
+    return run.cleanup;
   }, [theme, ready, setActiveThemeIsDark]);
 }

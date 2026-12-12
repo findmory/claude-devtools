@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { isThemeReady, syncTheme } from '../../../src/renderer/hooks/useTheme';
+import { isThemeReady, runThemeEffect, syncTheme } from '../../../src/renderer/hooks/useTheme';
 import { THEME_CSS_CACHE_KEY, THEME_STYLE_ID } from '../../../src/renderer/utils/applyTheme';
 import { findTheme, resolveThemeById } from '../../../src/shared/theme/builtins';
 import { buildThemeCss } from '../../../src/shared/theme/resolve';
@@ -64,5 +64,59 @@ describe('syncTheme', () => {
     expect(document.body.classList.contains('theme-transitioning')).toBe(false);
     expect(syncTheme(findTheme('dracula-classic'), true, true).transitioning).toBe(true);
     expect(document.body.classList.contains('theme-transitioning')).toBe(true);
+  });
+});
+
+describe('runThemeEffect', () => {
+  const noop = (): void => undefined;
+  const body = (): DOMTokenList => document.body.classList;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    document.getElementById(THEME_STYLE_ID)?.remove();
+    body().remove('theme-transitioning');
+    localStorage.clear();
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('removes the transition class after the window', () => {
+    runThemeEffect(findTheme('default-light'), true, false, () => false, noop);
+    const run = runThemeEffect(findTheme('dracula-classic'), true, true, () => false, noop);
+    expect(body().contains('theme-transitioning')).toBe(true);
+    vi.advanceTimersByTime(250);
+    expect(body().contains('theme-transitioning')).toBe(false);
+    run.cleanup();
+  });
+
+  it('does not leave the class on when a same-CSS refetch re-runs inside the window', () => {
+    runThemeEffect(findTheme('default-light'), true, false, () => false, noop);
+    const first = runThemeEffect(findTheme('dracula-classic'), true, true, () => false, noop);
+    expect(body().contains('theme-transitioning')).toBe(true);
+    first.cleanup();
+    const refetched = { ...findTheme('dracula-classic') };
+    const second = runThemeEffect(refetched, true, true, () => false, noop);
+    expect(second.applied).toBe(true);
+    vi.advanceTimersByTime(1000);
+    expect(body().contains('theme-transitioning')).toBe(false);
+  });
+
+  it('writes the store only when light/dark differs', () => {
+    const calls: boolean[] = [];
+    runThemeEffect(
+      findTheme('default-light'),
+      true,
+      false,
+      () => false,
+      (v) => calls.push(v)
+    );
+    expect(calls).toEqual([]);
+    runThemeEffect(
+      findTheme('default-light'),
+      true,
+      false,
+      () => true,
+      (v) => calls.push(v)
+    );
+    expect(calls).toEqual([false]);
   });
 });
