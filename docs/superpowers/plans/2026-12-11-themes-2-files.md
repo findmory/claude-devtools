@@ -4608,3 +4608,34 @@ Delete the test files you created in `~/.claude/claude-devtools-themes/`. Commit
 **Verified before writing:** every task's code was applied to a scratch copy of this branch. With all 12 code tasks applied: `pnpm typecheck` clean, `pnpm lint` 0 errors, `pnpm test` 108 files and 1228 tests passing; the ThemeStore and IPC watcher tests passed three runs in a row; `generate-default-pins.ts` printed 126 and 121 pins and left both default JSON files byte-identical; `generate-vscode-builtins.ts` printed the counts in Task 6.
 
 **Out of scope here (later plans):** the Appearance tab, palette editor, "Unpin all" banner and pinned-variable list (Plan 3); region rendering, `data-region` roots and a CSS variable for text selection (Plan 4); a renderer UI for duplicate, rename, delete and export (Plan 3; the IPC exists now).
+
+---
+## Carry-over (written after execution, 12-11-2026)
+
+**Decided during execution**
+- Dracula Classic `currentLine` is `#44475A` (Mike). `#6272A4` matched the comment color and hid muted text on hovered rows.
+- Pins reject `url()`, `image()`, `image-set()`, `cross-fade()`, `element()`, `src()` and control characters (Mike). The app has no CSP.
+- Import errors read as `Invalid JSON at line L, column C: …`, `File is empty.`, and `No usable editor.background or editor.foreground color found.` for VS Code files.
+- `useSettingsConfig` keeps any valid theme id (`normalizeThemeId`); Settings shows a note when the active theme file is gone.
+- User-file messages in Settings are capped: 5 per file, 200 characters each, then `+N more`. Duplicate theme names show as `name (id)`.
+- `takenIds` includes lowercased file stems, so a new slug never collides with a file on case-insensitive APFS.
+
+**Plan 3 must handle**
+- Refetch ordering: add a sequence counter to `fetchThemes` before the editor saves often.
+- ThemeStore temp names can collide within one millisecond, and slug picking is not atomic. Fix before frequent saves.
+- Files with a bad name or a built-in name cannot be deleted through the store. The UI must explain this or offer a fix.
+- `rename` rewrites a tolerant-loaded file and drops ignored keys. Warn or keep the raw file.
+- Deleting a missing theme returns raw ENOENT text. Export opens the save dialog before checking the id.
+- `save()` without an id can overwrite another theme. Guard it in the editor flow.
+- `themeSwatches` can emit `rgba()` for translucent palette colors. Use hex before the picker renders swatches.
+- The folder watcher does not re-arm if the folder is deleted while the app runs.
+- Test gaps: `surface.hover` via the `currentLine` → `selection` fallback; schema hostile keys, long names, non-object roles; `useApplyTheme` wiring (no `renderHook` in the repo).
+
+**Plan 4**
+- An invalid region key falls through silently in the VS Code importer.
+
+**Known, not planned**
+- Editing `appearance.themeId` in the config file directly is not applied until a theme is picked in Settings. This predates Plan 2: there is no config push channel.
+- `importText` caps characters, not bytes (the file path checks bytes).
+- Windows reserved names (`con`, `nul`) are valid ids and fail cleanly on save.
+- `scripts/theme/*.ts` are outside the eslint project service.
