@@ -74,7 +74,7 @@ export interface ThemeListEntry {
   id: string;
   name: string;
   builtIn: boolean;
-  /** Palette colors for a swatch strip: background, foreground, purple, blue, green, yellow, red, pink */
+  /** Lowercase hex palette colors for a swatch strip: background, foreground, purple, blue, green, yellow, red, pink */
   swatches: string[];
   /** Problems found in the file. A custom entry without `swatches` could not be loaded. */
   errors?: string[];
