@@ -54,6 +54,12 @@ export function formatColor(c: Rgba): string {
   return `rgba(${Math.round(c.r)}, ${Math.round(c.g)}, ${Math.round(c.b)}, ${a})`;
 }
 
+/** Lowercase `#rrggbb`, or `#rrggbbaa` when translucent */
+export function toHex(c: Rgba): string {
+  const base = `#${hex2(c.r)}${hex2(c.g)}${hex2(c.b)}`;
+  return c.a >= 1 ? base : `${base}${hex2(c.a * 255)}`;
+}
+
 export function mix(a: Rgba, b: Rgba, t: number): Rgba {
   const ch = (x: number, y: number): number => clamp(Math.round(x + (y - x) * t), 0, 255);
   return {
