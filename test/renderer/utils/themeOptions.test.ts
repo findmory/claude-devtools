@@ -39,6 +39,21 @@ describe('buildThemeOptions', () => {
   });
 });
 
+describe('buildThemeOptions duplicate names', () => {
+  it('adds the id to every entry that shares a name', () => {
+    const list: ThemeListEntry[] = [
+      { id: 'default-dark', name: 'Default Dark', builtIn: true, swatches: ['#141416'] },
+      { id: 'dup-a', name: 'Dup', builtIn: false, swatches: ['#111111'] },
+      { id: 'dup-b', name: 'Dup', builtIn: false, swatches: ['#222222'] },
+    ];
+    expect(buildThemeOptions(list)).toEqual([
+      { value: 'default-dark', label: 'Default Dark' },
+      { value: 'dup-a', label: 'Dup (dup-a)' },
+      { value: 'dup-b', label: 'Dup (dup-b)' },
+    ]);
+  });
+});
+
 describe('themeFileProblems', () => {
   it('collects every entry with errors', () => {
     expect(themeFileProblems(LIST)).toEqual([

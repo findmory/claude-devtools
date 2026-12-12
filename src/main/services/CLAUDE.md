@@ -52,6 +52,7 @@ Business logic organized by domain.
 - **ConfigManager** - App configuration
 - **NotificationManager** - Notification handling
 - **TriggerManager** - Notification trigger management
+- **ThemeStore** - Theme files in ~/.claude/claude-devtools-themes/
 
 ## Adding Service
 1. Create in appropriate domain folder

@@ -9,6 +9,16 @@ import type { ResolvedTheme, ThemeFile } from './types';
 const PIN_NAME_RE = /^--[a-zA-Z0-9-]{1,64}$/;
 const PIN_VALUE_MAX = 200;
 const PIN_VALUE_FORBIDDEN_RE = /[{};<>\\@]|\/\*/;
+const PIN_RESOURCE_FN_RE = /(?:url|image|image-set|cross-fade|element|src)\s*\(/i;
+
+/** True when the value holds an ASCII control character (U+0000-U+001F or U+007F). */
+function hasControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
 
 /**
  * True when every quote closes and every paren closes in order.
@@ -37,8 +47,9 @@ function isBalanced(value: string): boolean {
  * Name: `--` plus 1-64 letters, digits or hyphens.
  * Value: non-empty after trim, at most 200 characters, none of `{ } ; < > \ @` or `/*`,
  * and balanced quotes and parens.
- * `url(` is not rejected on its own: the forbidden characters already stop a value from
- * leaving its declaration.
+ * Also rejected: ASCII control characters, and the resource-loading functions `url(`,
+ * `image(`, `image-set(` (and `-webkit-image-set(`), `cross-fade(`, `element(` and `src(`.
+ * The app has no CSP, so a shared theme could otherwise load a remote URL as a tracking beacon.
  */
 export function isSafePin(name: string, value: string): boolean {
   return (
@@ -47,6 +58,8 @@ export function isSafePin(name: string, value: string): boolean {
     value.trim().length > 0 &&
     value.length <= PIN_VALUE_MAX &&
     !PIN_VALUE_FORBIDDEN_RE.test(value) &&
+    !hasControlChar(value) &&
+    !PIN_RESOURCE_FN_RE.test(value) &&
     isBalanced(value)
   );
 }

@@ -20,6 +20,7 @@ Handlers in `ipc/` by domain:
 - `utility.ts` - Shell & file operations
 - `config.ts` - Configuration
 - `notifications.ts` - Notifications
+- `themes.ts` - Theme files (list, read, import, save, delete)
 
 ## Adding IPC Handler
 1. Add to domain file in `ipc/`

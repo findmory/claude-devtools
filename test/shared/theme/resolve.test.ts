@@ -156,6 +156,37 @@ describe('isSafePin balance', () => {
   });
 });
 
+describe('isSafePin resource loading', () => {
+  it('rejects resource-loading functions in any case, with or without a space', () => {
+    for (const v of [
+      'url(https://x.test/a.png)',
+      'URL(x)',
+      'url (x)',
+      'image(x)',
+      'image-set(x 1x)',
+      '-webkit-image-set(x 1x)',
+      'cross-fade(x, y)',
+      'element(#a)',
+      'src(x)',
+      'rgba(0,0,0,.5), Url (x)',
+    ]) {
+      expect(isSafePin('--x', v), v).toBe(false);
+    }
+  });
+
+  it('rejects control characters', () => {
+    for (const code of [0x00, 0x0a, 0x1f, 0x7f]) {
+      expect(isSafePin('--x', `red${String.fromCharCode(code)}`), String(code)).toBe(false);
+    }
+  });
+
+  it('still accepts ordinary colors and var()', () => {
+    for (const v of ['rgba(1, 2, 3, 0.5)', 'var(--x)', 'var(--x, #fff)']) {
+      expect(isSafePin('--x', v), v).toBe(true);
+    }
+  });
+});
+
 describe('new roles feed existing variables', () => {
   it('routes hover, search and diff roles to their variables', () => {
     const vars = resolveTheme({

@@ -42,7 +42,13 @@ export function capMessages(messages: readonly string[]): string[] {
 
 /** Every usable theme, in list order (built-ins first). Files that failed to load are left out. */
 export function buildThemeOptions(list: readonly ThemeListEntry[]): ThemeOption[] {
-  return list.filter((e) => e.swatches.length > 0).map((e) => ({ value: e.id, label: e.name }));
+  const usable = list.filter((e) => e.swatches.length > 0);
+  const counts = new Map<string, number>();
+  for (const e of usable) counts.set(e.name, (counts.get(e.name) ?? 0) + 1);
+  return usable.map((e) => ({
+    value: e.id,
+    label: (counts.get(e.name) ?? 0) > 1 ? `${e.name} (${e.id})` : e.name,
+  }));
 }
 
 /** Theme files with errors or warnings, to list under the select */

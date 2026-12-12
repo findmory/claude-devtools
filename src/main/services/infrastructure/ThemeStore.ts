@@ -229,7 +229,16 @@ export class ThemeStore {
   }
 
   private async takenIds(): Promise<string[]> {
-    return [...BUILTIN_THEME_IDS, ...(await this.readAll()).map((f) => f.id)];
+    // Lowercased file stems too: APFS and NTFS are case-insensitive, so `foo` must not overwrite `Foo.json`.
+    let stems: string[] = [];
+    try {
+      stems = (await fs.promises.readdir(this.dir))
+        .filter((n) => n.endsWith('.json'))
+        .map((n) => n.slice(0, -'.json'.length).toLowerCase());
+    } catch {
+      // no directory yet
+    }
+    return [...BUILTIN_THEME_IDS, ...(await this.readAll()).map((f) => f.id), ...stems];
   }
 
   private async readAll(): Promise<LoadedFile[]> {

@@ -174,6 +174,19 @@ describe('ThemeStore', () => {
     });
   });
 
+  it('never picks an id that matches an existing file name ignoring case', async () => {
+    write('Foo.json', JSON.stringify({ ...mine, id: 'Foo', name: 'Foo' }));
+    const text =
+      '{ "name": "foo", "colors": { "editor.background": "#000000", "editor.foreground": "#ffffff" } }';
+    const r = await store.importText(text);
+    expect(r.ok && r.theme.id).not.toBe('foo');
+    expect((await store.list()).some((e) => e.id === 'Foo')).toBe(true);
+    await store.save(mine);
+    const copy = await store.duplicate('mine', 'foo', 'exact');
+    expect(copy.error).toBeUndefined();
+    expect(copy.theme?.id).not.toBe('foo');
+  });
+
   it('exports native JSON to a chosen path', async () => {
     const out = path.join(path.dirname(dir), 'out.json');
     expect(await store.exportTo('dracula-classic', out)).toEqual({ success: true, data: out });

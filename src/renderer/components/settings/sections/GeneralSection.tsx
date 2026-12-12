@@ -77,6 +77,7 @@ export const GeneralSection = ({
   const themeOptions = useMemo(() => buildThemeOptions(themeList), [themeList]);
   const themeProblems = useMemo(() => themeFileProblems(themeList), [themeList]);
   const themesLoaded = useStore((s) => s.themesLoaded);
+  const themesError = useStore((s) => s.themesError);
   const configuredThemeId = safeConfig.appearance.themeId;
   const missingNote = useMemo(
     () => missingThemeNote(configuredThemeId, themeList),
@@ -373,7 +374,7 @@ export const GeneralSection = ({
       {importMessage && (
         <div className="py-2 text-xs" role="status">
           <div
-            className="font-medium"
+            className="break-words font-medium"
             style={{
               color:
                 importMessage.kind === 'error'
@@ -394,7 +395,7 @@ export const GeneralSection = ({
           ))}
         </div>
       )}
-      {themesLoaded && missingNote && (
+      {themesLoaded && !themesError && api.themes && missingNote && (
         <div className="break-words py-2 text-xs" style={{ color: 'var(--color-text-muted)' }}>
           {missingNote}
         </div>
