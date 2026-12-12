@@ -6,6 +6,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { getAgentActivity } from '../../../src/renderer/store/slices/agentSlice';
 import { installMockElectronAPI, type MockElectronAPI } from '../../mocks/electronAPI';
 
 import { createTestStore, type TestStore } from './storeTestUtils';
@@ -31,6 +32,65 @@ describe('tabSlice', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+  });
+
+  describe('openTab replaceActiveTab with a busy session', () => {
+    const openSession = (id: string, options?: { replaceActiveTab?: boolean }) =>
+      store
+        .getState()
+        .openTab({ type: 'session', sessionId: id, projectId: 'p', label: id }, options);
+    const sessionIds = () =>
+      store
+        .getState()
+        .paneLayout.panes.flatMap((p) => p.tabs)
+        .map((t) => t.sessionId);
+
+    it('keeps the tab of a session where Claude is working', () => {
+      openSession('a');
+      store.getState().agentHandleStatus({ sessionId: 'a', state: 'running' });
+
+      openSession('b', { replaceActiveTab: true });
+
+      expect(sessionIds()).toEqual(['a', 'b']);
+      expect(store.getState().getActiveTab()?.sessionId).toBe('b');
+    });
+
+    it('keeps the tab of a session waiting on you', () => {
+      openSession('a');
+      store.getState().agentHandlePermission({
+        kind: 'question',
+        sessionId: 'a',
+        requestId: 'r1',
+        title: 'Claude has a question',
+        questions: [],
+      } as never);
+
+      openSession('b', { replaceActiveTab: true });
+
+      expect(sessionIds()).toEqual(['a', 'b']);
+    });
+
+    it('still replaces the tab of an idle session', () => {
+      openSession('a');
+
+      openSession('b', { replaceActiveTab: true });
+
+      expect(sessionIds()).toEqual(['b']);
+    });
+
+    it('switching tabs leaves a running session working', () => {
+      openSession('a');
+      store.getState().agentHandleStatus({ sessionId: 'a', state: 'running' });
+      openSession('b', { replaceActiveTab: true });
+
+      const tabA = store
+        .getState()
+        .paneLayout.panes.flatMap((p) => p.tabs)
+        .find((t) => t.sessionId === 'a')!;
+      store.getState().setActiveTab(tabA.id);
+
+      expect(getAgentActivity(store.getState().agentSessions.a)).toBe('working');
+    });
   });
 
   describe('openTab', () => {
