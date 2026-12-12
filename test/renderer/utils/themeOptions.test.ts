@@ -4,6 +4,7 @@ import {
   buildThemeOptions,
   capMessages,
   describeImportResult,
+  missingThemeNote,
   MAX_THEME_MESSAGE_CHARS,
   MAX_THEME_MESSAGES,
   themeFileProblems,
@@ -119,5 +120,22 @@ describe('capMessages', () => {
   it('leaves a message of exactly 200 chars alone', () => {
     const exact = 'y'.repeat(200);
     expect(capMessages([exact])).toEqual([exact]);
+  });
+});
+
+describe('missingThemeNote', () => {
+  it('explains a deleted custom theme', () => {
+    expect(missingThemeNote('gone', LIST)).toBe(
+      'Theme file "gone.json" not found. Using Default Dark.'
+    );
+  });
+
+  it('is null for a built-in id', () => {
+    expect(missingThemeNote('default-dark', LIST)).toBeNull();
+  });
+
+  it('is null for a listed id, even a broken one', () => {
+    expect(missingThemeNote('mine', LIST)).toBeNull();
+    expect(missingThemeNote('broken', LIST)).toBeNull();
   });
 });

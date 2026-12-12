@@ -71,3 +71,9 @@ export function describeImportResult(result: ThemeImportResult): ImportMessage {
     details: capMessages([...stats, ...result.warnings]),
   };
 }
+
+/** Note for a configured theme whose file is gone (not in the list at all, not even as a broken entry) */
+export function missingThemeNote(themeId: string, list: readonly ThemeListEntry[]): string | null {
+  if (list.some((e) => e.id === themeId)) return null;
+  return `Theme file "${themeId}.json" not found. Using Default Dark.`;
+}

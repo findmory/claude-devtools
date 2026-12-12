@@ -13,6 +13,7 @@ import {
   buildThemeOptions,
   describeImportResult,
   type ImportMessage,
+  missingThemeNote,
   themeFileProblems,
 } from '@renderer/utils/themeOptions';
 import { Check, Copy, FolderOpen, Laptop, Loader2, RotateCcw } from 'lucide-react';
@@ -75,6 +76,12 @@ export const GeneralSection = ({
   const importThemeFromFile = useStore((s) => s.importThemeFromFile);
   const themeOptions = useMemo(() => buildThemeOptions(themeList), [themeList]);
   const themeProblems = useMemo(() => themeFileProblems(themeList), [themeList]);
+  const themesLoaded = useStore((s) => s.themesLoaded);
+  const configuredThemeId = safeConfig.appearance.themeId;
+  const missingNote = useMemo(
+    () => missingThemeNote(configuredThemeId, themeList),
+    [configuredThemeId, themeList]
+  );
   const [importMessage, setImportMessage] = useState<ImportMessage | null>(null);
   const [importingTheme, setImportingTheme] = useState(false);
 
@@ -376,17 +383,26 @@ export const GeneralSection = ({
           >
             {importMessage.title}
           </div>
-          {importMessage.details.map((line) => (
-            <div key={line} style={{ color: 'var(--color-text-muted)' }}>
+          {importMessage.details.map((line, i) => (
+            <div
+              key={`${i}-${line}`}
+              className="break-words"
+              style={{ color: 'var(--color-text-muted)' }}
+            >
               {line}
             </div>
           ))}
         </div>
       )}
+      {themesLoaded && missingNote && (
+        <div className="break-words py-2 text-xs" style={{ color: 'var(--color-text-muted)' }}>
+          {missingNote}
+        </div>
+      )}
       {themeProblems.length > 0 && (
         <div className="py-2 text-xs">
           {themeProblems.map((problem) => (
-            <div key={problem.id} className="py-0.5">
+            <div key={problem.id} className="break-words py-0.5">
               <span style={{ color: 'var(--warning-text)' }}>{problem.name}: </span>
               <span style={{ color: 'var(--color-text-muted)' }}>{problem.errors.join(' · ')}</span>
             </div>
