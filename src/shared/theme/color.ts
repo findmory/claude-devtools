@@ -9,7 +9,7 @@ export const WHITE: Rgba = { r: 255, g: 255, b: 255, a: 1 };
 export const BLACK: Rgba = { r: 0, g: 0, b: 0, a: 1 };
 
 const HEX_RE = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
-const FUNC_RE = /^rgba?\(([\s\S]*)\)$/i;
+const FUNC_RE = /^(rgba?)\(([^()]*)\)$/i;
 const CHANNEL_RE = /^\d{1,3}$/;
 const ALPHA_RE = /^(?:\d+|\d*\.\d+)$/;
 
@@ -28,8 +28,10 @@ export function parseColor(input: string): Rgba | null {
   }
   const fn = FUNC_RE.exec(s);
   if (fn) {
-    const parts = fn[1].split(',').map((p) => p.trim());
-    if (parts.length !== 3 && parts.length !== 4) return null;
+    // rgb() takes exactly 3 channels and rgba() exactly 4
+    const arity = fn[1].toLowerCase() === 'rgba' ? 4 : 3;
+    const parts = fn[2].split(',').map((p) => p.trim());
+    if (parts.length !== arity) return null;
     const [rs, gs, bs] = parts;
     if (![rs, gs, bs].every((p) => CHANNEL_RE.test(p))) return null;
     const [r, g, b] = [rs, gs, bs].map(Number);

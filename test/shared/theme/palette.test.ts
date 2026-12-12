@@ -58,3 +58,23 @@ describe('resolvePalette', () => {
     expect(p.foreground).toBe('#fafafa');
   });
 });
+
+describe('resolvePalette fallbacks (single slot given)', () => {
+  const base = { background: '#000000', foreground: '#ffffff' };
+
+  it('cyan falls back to blue', () => {
+    expect(hexes(resolvePalette({ ...base, blue: '#0000ff' })).cyan).toBe('#0000ff');
+  });
+
+  it('pink falls back to purple', () => {
+    expect(hexes(resolvePalette({ ...base, purple: '#800080' })).pink).toBe('#800080');
+  });
+
+  it('orange falls back to a given yellow', () => {
+    expect(hexes(resolvePalette({ ...base, yellow: '#ffff00' })).orange).toBe('#ffff00');
+  });
+
+  it('currentLine falls back to a given selection', () => {
+    expect(hexes(resolvePalette({ ...base, selection: '#333333' })).currentLine).toBe('#333333');
+  });
+});

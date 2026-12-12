@@ -3,6 +3,7 @@
  * Prevents invalid/unknown data from mutating persisted config.
  */
 
+import { THEME_ID_RE } from '@shared/theme/ids';
 import * as path from 'path';
 
 import type {
@@ -201,8 +202,6 @@ const DEFAULT_PERMISSION_MODES: ReadonlySet<string> = new Set([
   'plan',
   'auto',
 ]);
-
-const THEME_ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 function validateAppearanceSection(
   data: unknown

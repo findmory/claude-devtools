@@ -11,9 +11,32 @@ const PIN_VALUE_MAX = 200;
 const PIN_VALUE_FORBIDDEN_RE = /[{};<>\\@]|\/\*/;
 
 /**
+ * True when every quote closes and every paren closes in order.
+ * Parens inside a quoted string are ignored.
+ */
+function isBalanced(value: string): boolean {
+  let quote: string | null = null;
+  let depth = 0;
+  for (const ch of value) {
+    if (quote !== null) {
+      if (ch === quote) quote = null;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (ch === '(') {
+      depth++;
+    } else if (ch === ')') {
+      depth--;
+      if (depth < 0) return false;
+    }
+  }
+  return quote === null && depth === 0;
+}
+
+/**
  * Guard for pinned CSS variables, which are interpolated verbatim into a <style> element.
  * Name: `--` plus 1-64 letters, digits or hyphens.
- * Value: non-empty after trim, at most 200 characters, and none of `{ } ; < > \ @` or `/*`.
+ * Value: non-empty after trim, at most 200 characters, none of `{ } ; < > \ @` or `/*`,
+ * and balanced quotes and parens.
  * `url(` is not rejected on its own: the forbidden characters already stop a value from
  * leaving its declaration.
  */
@@ -23,7 +46,8 @@ export function isSafePin(name: string, value: string): boolean {
     typeof value === 'string' &&
     value.trim().length > 0 &&
     value.length <= PIN_VALUE_MAX &&
-    !PIN_VALUE_FORBIDDEN_RE.test(value)
+    !PIN_VALUE_FORBIDDEN_RE.test(value) &&
+    isBalanced(value)
   );
 }
 

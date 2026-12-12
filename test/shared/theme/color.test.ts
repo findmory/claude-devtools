@@ -59,3 +59,13 @@ describe('color', () => {
     expect(readableOn(parseColor('#facc15')!)).toEqual(BLACK);
   });
 });
+
+describe('parseColor arity', () => {
+  it('requires exactly 3 channels for rgb() and 4 for rgba()', () => {
+    expect(parseColor('rgb(1, 2, 3, 0.5)')).toBeNull();
+    expect(parseColor('rgba(1, 2, 3)')).toBeNull();
+    expect(parseColor('rgba(1, 2, 3, 0.5, 9)')).toBeNull();
+    expect(parseColor('RGBA(1, 2, 3, 0.5)')).toEqual({ r: 1, g: 2, b: 3, a: 0.5 });
+    expect(parseColor('rgb((1, 2, 3)')).toBeNull();
+  });
+});

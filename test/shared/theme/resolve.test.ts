@@ -136,3 +136,22 @@ describe('pinned variable guard', () => {
     expect(resolved.isDarkBackground).toBe(false);
   });
 });
+
+describe('isSafePin balance', () => {
+  it('rejects unbalanced quotes and parens', () => {
+    for (const v of ['url("x', "'a", 'rgba(1, 2, 3, 0.5', 'calc(1px))', ')(', 'a"b\'']) {
+      expect(isSafePin('--x', v), v).toBe(false);
+    }
+  });
+
+  it('accepts balanced values, including parens inside quotes', () => {
+    for (const v of [
+      'rgba(1, 2, 3, 0.5)',
+      'calc((1px + 2px) * 2)',
+      '"Fira Code", monospace',
+      "'a(b'",
+    ]) {
+      expect(isSafePin('--x', v), v).toBe(true);
+    }
+  });
+});
