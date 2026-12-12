@@ -28,6 +28,7 @@ import { PaletteEditor } from './PaletteEditor';
 import { ThemeActions } from './ThemeActions';
 import { ThemePicker } from './ThemePicker';
 import { ThemeProblems } from './ThemeProblems';
+import { TypographyEditor } from './TypographyEditor';
 
 import type { SafeConfig } from '../hooks/useSettingsConfig';
 import type { ImportMessage } from '@renderer/utils/themeOptions';
@@ -45,6 +46,7 @@ export const AppearanceSection = ({
   safeConfig,
   saving,
   onThemeChange,
+  onTypographyChange,
 }: AppearanceSectionProps): React.JSX.Element => {
   const {
     themeList,
@@ -235,6 +237,12 @@ export const AppearanceSection = ({
       />
       <PaletteEditor theme={theme} readOnly={!editable} onChange={updateThemeDraft} />
       <AdvancedRoles theme={theme} readOnly={!editable} onChange={updateThemeDraft} />
+      <SettingsSectionHeader title="Fonts" />
+      <TypographyEditor
+        typography={safeConfig.appearance.typography}
+        disabled={saving}
+        onChange={onTypographyChange}
+      />
     </div>
   );
 };
