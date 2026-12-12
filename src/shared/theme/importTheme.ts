@@ -30,17 +30,49 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** JSON with comments and trailing commas, as VS Code theme files are written */
+const EMPTY_FILE = 'File is empty.';
+
+const NO_VSCODE_PALETTE = 'No usable editor.background or editor.foreground color found.';
+
+/** Schema errors that a VS Code file gets when no background or foreground could be derived */
+const MISSING_VSCODE_PALETTE = new Set([
+  'palette.background is required',
+  'palette.foreground is required',
+]);
+
+/** Plain words for jsonc-parser error names, keyed by `printParseErrorCode` output */
+const JSON_ERROR_WORDS = new Map<string, string>([
+  ['ValueExpected', 'expected a value'],
+  ['CommaExpected', 'expected a comma'],
+  ['ColonExpected', 'expected a colon'],
+  ['PropertyNameExpected', 'expected a property name'],
+  ['CloseBraceExpected', 'expected }'],
+  ['CloseBracketExpected', 'expected ]'],
+  ['InvalidSymbol', 'unexpected character'],
+  ['EndOfFileExpected', 'unexpected text after the end'],
+]);
+
+/** 1-based line and column of a character offset */
+function lineAndColumn(text: string, offset: number): { line: number; column: number } {
+  const before = text.slice(0, offset);
+  const line = before.split('\n').length;
+  const column = offset - before.lastIndexOf('\n');
+  return { line, column };
+}
+
+/** JSON with comments and trailing commas, as VS Code theme files are written. Reports the first error only. */
 export function parseJsonc(text: string): { value: unknown; errors: string[] } {
+  if (text.trim() === '') return { value: undefined, errors: [EMPTY_FILE] };
   const parseErrors: ParseError[] = [];
   const value: unknown = parse(text, parseErrors, {
     allowTrailingComma: true,
     disallowComments: false,
   });
-  const errors = parseErrors.map(
-    (e) => `Invalid JSON: ${printParseErrorCode(e.error)} at offset ${e.offset}`
-  );
-  return { value, errors };
+  const first = parseErrors[0];
+  if (!first) return { value, errors: [] };
+  const { line, column } = lineAndColumn(text, first.offset);
+  const reason = JSON_ERROR_WORDS.get(printParseErrorCode(first.error)) ?? 'invalid syntax';
+  return { value, errors: [`Invalid JSON at line ${line}, column ${column}: ${reason}`] };
 }
 
 /** `palette` means native. `colors`, `tokenColors` or the VS Code schema means VS Code. */
@@ -78,8 +110,11 @@ export function importThemeText(text: string, taken: Iterable<string>): ThemeImp
   const imported = importVscodeTheme(value, { id });
   const parsed = parseThemeFile(imported.theme, { id });
   const warnings = [...imported.warnings, ...parsed.warnings];
-  if (!parsed.theme || parsed.errors.length > 0) {
-    return { ok: false, errors: parsed.errors, warnings };
+  const missingPalette = parsed.errors.some((e) => MISSING_VSCODE_PALETTE.has(e));
+  const errors = parsed.errors.filter((e) => !MISSING_VSCODE_PALETTE.has(e));
+  if (missingPalette) errors.unshift(NO_VSCODE_PALETTE);
+  if (!parsed.theme || errors.length > 0) {
+    return { ok: false, errors, warnings };
   }
   return {
     ok: true,

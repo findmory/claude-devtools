@@ -1,3 +1,5 @@
+import { readFileSync } from 'fs';
+
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -25,8 +27,19 @@ describe('parseJsonc', () => {
     expect(parseJsonc('{ "a": 1, /* x */ }')).toEqual({ value: { a: 1 }, errors: [] });
   });
 
-  it('reports syntax errors', () => {
-    expect(parseJsonc('{ "a": }').errors[0]).toMatch(/^Invalid JSON: ValueExpected at offset \d+$/);
+  it('reports only the first syntax error, with line and column', () => {
+    expect(parseJsonc('{\n  "a": 1,\n  "b": }').errors).toEqual([
+      'Invalid JSON at line 3, column 8: expected a value',
+    ]);
+  });
+
+  it('reports an empty or blank file as empty', () => {
+    expect(parseJsonc('   \n ')).toEqual({ value: undefined, errors: ['File is empty.'] });
+    expect(importThemeText('', [])).toEqual({
+      ok: false,
+      errors: ['File is empty.'],
+      warnings: [],
+    });
   });
 });
 
@@ -87,5 +100,32 @@ describe('importThemeText', () => {
       warnings: [],
     });
     expect(importThemeText('nope', []).ok).toBe(false);
+  });
+
+  it('imports a file that has both palette and colors as native', () => {
+    const text = JSON.stringify({
+      name: 'Both',
+      palette: { background: '#000000', foreground: '#ffffff' },
+      colors: { 'editor.background': '#111111' },
+    });
+    const r = importThemeText(text, []);
+    expect(r.ok && r.format).toBe('native');
+    expect(r.ok).toBe(true);
+  });
+
+  it('reports one message when a VS Code file has no usable background or foreground', () => {
+    expect(importThemeText('{"colors": 5}', [])).toEqual({
+      ok: false,
+      errors: ['No usable editor.background or editor.foreground color found.'],
+      warnings: [],
+    });
+  });
+
+  it('imports the bundled Light 2026 VS Code theme', () => {
+    // Vitest runs from the repo root (pnpm test), so this path is relative to it
+    const text = readFileSync('src/shared/theme/builtins/sources/light-2026.vscode.jsonc', 'utf8');
+    const r = importThemeText(text, []);
+    expect(r.ok).toBe(true);
+    expect(r.ok && r.format).toBe('vscode');
   });
 });
