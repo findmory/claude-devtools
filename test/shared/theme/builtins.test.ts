@@ -19,8 +19,14 @@ const pick = (vars: Record<string, string>, keys: string[]): Record<string, stri
 };
 
 describe('built-in themes', () => {
-  it('lists Default Dark first, then Default Light', () => {
-    expect(BUILTIN_THEMES.map((t) => t.id)).toEqual(['default-dark', 'default-light']);
+  it('lists the built-ins in picker order', () => {
+    expect(BUILTIN_THEMES.map((t) => t.id)).toEqual([
+      'default-dark',
+      'default-light',
+      'dark-2026',
+      'light-2026',
+      'dracula-classic',
+    ]);
     expect(DEFAULT_THEME_ID).toBe('default-dark');
   });
 

@@ -1,0 +1,38 @@
+{
+  "$schema": "claude-devtools-theme/v1",
+  "version": 1,
+  "id": "dracula-classic",
+  "name": "Dracula Classic",
+  "palette": {
+    "background": "#282A36",
+    "foreground": "#F8F8F2",
+    "selection": "#44475A",
+    "currentLine": "#6272A4",
+    "comment": "#6272A4",
+    "red": "#FF5555",
+    "orange": "#FFB86C",
+    "yellow": "#F1FA8C",
+    "green": "#50FA7B",
+    "cyan": "#8BE9FD",
+    "purple": "#BD93F9",
+    "pink": "#FF79C6"
+  },
+  "roles": {
+    "ansi.black": "#282A36",
+    "ansi.red": "#FF5555",
+    "ansi.green": "#50FA7B",
+    "ansi.yellow": "#F1FA8C",
+    "ansi.blue": "#BD93F9",
+    "ansi.magenta": "#FF79C6",
+    "ansi.cyan": "#8BE9FD",
+    "ansi.white": "#F8F8F2",
+    "ansi.brightBlack": "#44475A",
+    "ansi.brightRed": "#FF6E67",
+    "ansi.brightGreen": "#5AF78E",
+    "ansi.brightYellow": "#FFFFA5",
+    "ansi.brightBlue": "#CAA9FA",
+    "ansi.brightMagenta": "#FF92D0",
+    "ansi.brightCyan": "#9AEDFE",
+    "ansi.brightWhite": "#F8F8F2"
+  }
+}

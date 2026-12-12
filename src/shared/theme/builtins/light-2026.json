@@ -1,0 +1,90 @@
+{
+  "$schema": "claude-devtools-theme/v1",
+  "version": 1,
+  "id": "light-2026",
+  "name": "Light 2026",
+  "palette": {
+    "background": "#ffffff",
+    "foreground": "#202020",
+    "selection": "#0069cc40",
+    "currentLine": "#eaeaea40",
+    "comment": "#6e7781",
+    "red": "#ad0707",
+    "orange": "#d18616",
+    "yellow": "#667309",
+    "green": "#388a34",
+    "cyan": "#267f99",
+    "blue": "#1a5cff",
+    "purple": "#652d90",
+    "pink": "#af00db"
+  },
+  "roles": {
+    "surface.raised": "#fafafd",
+    "surface.overlay": "#fafafd",
+    "surface.sidebar": "#fafafd",
+    "surface.hover": "#00000014",
+    "text.secondary": "#606060",
+    "text.muted": "#bbbbbb",
+    "border.default": "#e2e2e5",
+    "border.emphasis": "#d8d8d866",
+    "accent": "#0069cc",
+    "link": "#0069cc",
+    "error": "#ad0707",
+    "warning": "#667309",
+    "success": "#587c0c",
+    "diff.addedBg": "#587c0c26",
+    "diff.removedBg": "#ad070726",
+    "search.highlight": "#0069cc1a",
+    "search.highlightActive": "#0069cc40",
+    "syntax.keyword": "#af00db",
+    "syntax.string": "#0a3069",
+    "syntax.number": "#098658",
+    "syntax.function": "#8250df",
+    "syntax.type": "#267f99",
+    "syntax.comment": "#6e7781",
+    "syntax.variable": "#1f2328",
+    "syntax.operator": "#000000"
+  },
+  "regions": {
+    "chrome": {
+      "background": "#fafafd",
+      "text": "#606060",
+      "textMuted": "#606060",
+      "border": "#f0f1f2",
+      "accent": "#000000"
+    },
+    "composer": {
+      "background": "#f7f7fa",
+      "text": "#202020",
+      "textMuted": "#999999",
+      "border": "#d8d8d8",
+      "accent": "#0069cc"
+    },
+    "you": {
+      "background": "#0069cc12"
+    },
+    "claude.code": {
+      "background": "#ececec",
+      "text": "#3b3b3b"
+    },
+    "claude.thinking": {
+      "background": "#eaeaea",
+      "border": "#f0f1f2"
+    },
+    "claude.tools": {
+      "background": "#fafafd",
+      "text": "#202020",
+      "border": "#e4e5e6"
+    },
+    "sessions": {
+      "background": "#fafafd",
+      "text": "#202020",
+      "border": "#f0f1f2"
+    },
+    "right": {
+      "background": "#fafafd",
+      "text": "#3b3b3b",
+      "border": "#f0f1f2"
+    }
+  }
+}
