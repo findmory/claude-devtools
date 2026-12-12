@@ -298,6 +298,8 @@ Four plans, each ending in a working app:
 3. **Appearance tab and typography.** The full editor and the global font settings.
 4. **Regions.** `data-region` roots, region overrides, per-region fonts and scale, and the hard-coded color cleanup.
 
+Decided 12-12-2026 (Mike): the Regions editor and the per-region font and scale controls move from Plan 3 to Plan 4, so they ship when they have a visible effect. Plan 3's Appearance tab has the theme picker, palette, advanced roles with pinned variables, and the global UI and code fonts.
+
 ## Testing
 
 - `derive.ts`: fallback chains, derived shades, roles and regions inheritance, `isDarkBackground`.
