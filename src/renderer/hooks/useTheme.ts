@@ -5,7 +5,7 @@ import { buildThemeCss, resolveTheme } from '@shared/theme/resolve';
 import { useShallow } from 'zustand/react/shallow';
 
 import { useStore } from '../store';
-import { applyThemeCss, THEME_STYLE_ID } from '../utils/applyTheme';
+import { applyThemeCss, splashColors, THEME_STYLE_ID } from '../utils/applyTheme';
 
 import type { ThemeFile } from '@shared/theme/types';
 
@@ -47,7 +47,7 @@ export function syncTheme(
   const changed = doc.getElementById(THEME_STYLE_ID)?.textContent !== css;
   const transitioning = hasApplied && changed;
   if (transitioning) doc.body.classList.add('theme-transitioning');
-  applyThemeCss(css, resolved.isDarkBackground, doc);
+  applyThemeCss(css, resolved.isDarkBackground, doc, splashColors(theme.id, resolved.vars));
   return { applied: true, transitioning, isDark: resolved.isDarkBackground };
 }
 
