@@ -95,7 +95,10 @@ export const SortableTab = ({
   // Agent activity for this session: waiting on you, working, or finished while unseen
   const agentBadge = useStore((s) =>
     tab.type === 'session' && tab.sessionId
-      ? getAgentActivity(s.agentSessions[tab.sessionId])
+      ? getAgentActivity(
+          s.agentSessions[tab.sessionId],
+          !!s.tabSessionData[tab.id]?.sessionDetail?.session.isOngoing
+        )
       : null
   );
 

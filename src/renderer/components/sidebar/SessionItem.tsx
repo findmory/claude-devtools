@@ -170,8 +170,10 @@ export const SessionItem = React.memo(function SessionItem({
     }))
   );
 
-  // Live status when Claude runs in this app: waiting on you, or working
-  const agentActivity = useStore((s) => getAgentActivity(s.agentSessions[session.id]));
+  // Status dot: waiting on you, or working (in this app or elsewhere, from the session file)
+  const agentActivity = useStore((s) =>
+    getAgentActivity(s.agentSessions[session.id], !!session.isOngoing)
+  );
 
   const title = getSessionTitle(session);
   // Renaming writes to the session file, so only local sessions in the desktop app
@@ -354,7 +356,7 @@ export const SessionItem = React.memo(function SessionItem({
           {agentActivity === 'waiting' ? (
             <WaitingIndicator />
           ) : (
-            (agentActivity === 'working' || session.isOngoing) && <OngoingIndicator />
+            agentActivity === 'working' && <OngoingIndicator />
           )}
           {isPinned && <Pin className="size-2.5 shrink-0 text-blue-400" />}
           {isHidden && <EyeOff className="size-2.5 shrink-0 text-zinc-500" />}
