@@ -157,7 +157,7 @@ export const RightPanel = (): React.JSX.Element | null => {
     >
       {openFile && activeTabId && (
         <FileViewerSection
-          key={activeTabId}
+          key={`file:${activeTabId}`}
           tabId={activeTabId}
           file={openFile}
           projectRoot={activeCwd}
@@ -168,7 +168,7 @@ export const RightPanel = (): React.JSX.Element | null => {
 
       {activeTabId && (
         <ContextSection
-          key={activeTabId}
+          key={`context:${activeTabId}`}
           tabId={activeTabId}
           collapsed={!!collapsedSections[CONTEXT_SECTION_KEY]}
           onToggle={() => toggleSection(CONTEXT_SECTION_KEY)}
