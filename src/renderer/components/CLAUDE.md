@@ -52,6 +52,7 @@ components/
 ├── notifications/           # Notification panels and badges
 ├── search/                  # Search UI and results
 ├── settings/                # Settings pages and controls
+│   ├── appearance/          # Appearance tab: theme picker, palette and role editors, fonts
 │   ├── components/          # Reusable setting controls (SettingRow, SettingsToggle, etc.)
 │   ├── hooks/               # Settings-specific hooks
 │   ├── sections/            # Setting sections (General, Notifications, Advanced)

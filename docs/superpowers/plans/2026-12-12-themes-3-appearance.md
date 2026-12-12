@@ -4630,3 +4630,35 @@ git commit -m "docs(theme): Appearance tab docs and Plan 3 carry-over"
 | Watcher does not re-arm | 1 |
 | Test gaps: `surface.hover` fallback, schema hostile input | 3 |
 | Test gap: `useApplyTheme` wiring | 5 covers `activeThemeFile`. A hook render test needs the full store and stays open. |
+
+---
+
+## Carry-over (written 12-12-2026, after execution)
+
+### Decisions made during execution
+
+- **Editing ends when Settings closes, not on a tab switch.** The plan's Task 6 code put the `endThemeEditing()` unmount effect in `AppearanceSection`. That reset the Revert baseline whenever you switched Settings tabs, which breaks the spec ("Revert restores the theme as it was when Settings opened"). The effect now lives in `SettingsView`.
+- **Deleting a theme cancels its pending autosave first.** `deleteTheme` clears the 500 ms timer and moves the status off `pending` before its first await, so a late save cannot re-create the file. If the delete fails, the edit is saved again.
+- **Extra race hardening in the theme slice**, beyond the plan: in-flight save tracking (`flushThemeSave` and `deleteTheme` wait for it), `forget` also drops the theme from `customThemes`, Revert saves another theme's pending draft first, and rename also renames the Revert snapshot.
+- **Text fields resync during render.** `ColorField` and `FontField` use the adjust-state-during-render pattern instead of `useEffect` plus `setState`, which the React lint rules reject.
+- **`ThemeActions` is keyed by theme id**, so an open Duplicate or Rename form resets when the active theme changes.
+- **`typography.test.ts` reads `tailwind.config.js` with a stubbed `require`.** The package is `"type": "module"` and the config is CommonJS, so `createRequire` could not load it.
+
+### For Plan 4
+
+- Regions editor, per-region font and per-region scale (moved here, decided 12-12-2026).
+- The `useApplyTheme` hook render test is still open. It needs the full store.
+
+### Known gaps and small follow-ups
+
+Found in the live check:
+- The suggested Duplicate name can repeat an existing theme name ("Default Dark copy" twice). The picker shows the id to tell them apart, but `defaultDuplicateName` could add a number.
+- Built-in themes show the "126 colors are locked" banner with a disabled Unpin all. It is accurate but noisy on a theme you cannot edit.
+- Revert goes back to the state before the first edit of the visit. If that first edit was Unpin all, Revert brings the pins back. This matches the spec and may surprise users.
+
+Deferred from task reviews (full list in the SDD ledger, triaged by the final review):
+- Autosave and rename can still interleave if you keep editing during a rename; a fetch started before a save can briefly show the older file.
+- A draft in error status is dropped without notice when you edit another theme.
+- Drop import ignores the busy state, blocks text drops into inputs, and adds one lint warning (16 total).
+- `PaletteEditor` fields are keyed by slot only, so invalid text can carry over to another theme with the same color.
+- No tests yet for several `AppearanceSection` handlers (delete switches to Default Dark, duplicate activates the copy, browser mode hides file actions).
