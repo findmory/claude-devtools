@@ -37,6 +37,7 @@ Groups exposed methods by domain:
 ### Themes API (Electron only; undefined in browser mode)
 - `themes.{list,get,save,delete,rename,duplicate}` - Built-in and custom theme files
 - `themes.{importFromText,importFromFile,exportToFile}` - Native or VS Code import, native export
+- `themes.reveal` - Show a theme file in Finder or Explorer
 - `themes.onChange()` - Themes folder watcher events
 
 ### Utilities

@@ -7,6 +7,7 @@ const electron = vi.hoisted(() => ({
   windows: [] as { isDestroyed: () => boolean; webContents: { send: ReturnType<typeof vi.fn> } }[],
   showOpenDialog: vi.fn(),
   showSaveDialog: vi.fn(),
+  showItemInFolder: vi.fn(),
 }));
 
 vi.mock('electron', () => ({
@@ -15,6 +16,7 @@ vi.mock('electron', () => ({
     getFocusedWindow: () => null,
   },
   dialog: { showOpenDialog: electron.showOpenDialog, showSaveDialog: electron.showSaveDialog },
+  shell: { showItemInFolder: electron.showItemInFolder },
 }));
 
 import {
@@ -62,10 +64,41 @@ describe('themes IPC', () => {
       'themes:import-text',
       'themes:list',
       'themes:rename',
+      'themes:reveal',
       'themes:save',
     ]);
     removeThemeHandlers(ipcMain as never);
     expect(handlers.size).toBe(0);
+  });
+
+  it('reveals any listed theme file and nothing else', async () => {
+    const dir = path.join(root, 'themes');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'Bad Name.json'), '{}');
+    electron.showItemInFolder.mockClear();
+
+    expect(await call('themes:reveal', 'Bad Name')).toEqual({ success: true, data: null });
+    expect(electron.showItemInFolder).toHaveBeenCalledWith(path.join(dir, 'Bad Name.json'));
+
+    expect(await call('themes:reveal', 'missing')).toEqual({
+      success: false,
+      error: 'Theme file not found',
+    });
+    expect(await call('themes:reveal', 42)).toEqual({ success: false, error: 'Invalid file name' });
+    expect(await call('themes:reveal', 'x'.repeat(301))).toEqual({
+      success: false,
+      error: 'Invalid file name',
+    });
+    expect(electron.showItemInFolder).toHaveBeenCalledTimes(1);
+  });
+
+  it('checks the theme exists before opening the export dialog', async () => {
+    electron.showSaveDialog.mockClear();
+    expect(await call('themes:export-file', 'nope')).toEqual({
+      success: false,
+      error: 'Theme not found',
+    });
+    expect(electron.showSaveDialog).not.toHaveBeenCalled();
   });
 
   it('validates parameters before touching the store', async () => {

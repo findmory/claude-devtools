@@ -379,5 +379,8 @@ export const THEMES_IMPORT_FILE = 'themes:import-file';
 /** Export a theme to a file picked in a save dialog */
 export const THEMES_EXPORT_FILE = 'themes:export-file';
 
+/** Show a theme file in Finder or Explorer */
+export const THEMES_REVEAL = 'themes:reveal';
+
 /** Event: the themes folder changed */
 export const THEMES_CHANGED = 'themes:changed';
